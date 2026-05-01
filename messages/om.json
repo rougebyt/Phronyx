@@ -1,0 +1,148 @@
+{
+  "common": {
+    "appName": "Dhaabbata OEB",
+    "loading": "Eegaa...",
+    "error": "Dogoggora uumameera",
+    "save": "Kuusi",
+    "cancel": "Dhiisi",
+    "confirm": "Mirkaneessi",
+    "delete": "Haqi",
+    "edit": "Gulaali",
+    "view": "Ilaali",
+    "search": "Barbaadi",
+    "filter": "Filteri",
+    "export": "Ergi",
+    "refresh": "Haaromsi",
+    "back": "Duubatti",
+    "next": "Itti Aanaa",
+    "previous": "Duraa",
+    "noData": "Ragaan hin jiru",
+    "required": "Dirree kana guutuu qabda"
+  },
+  "dataMode": {
+    "demo": "Haala Agarsiisuuf — Ragaa Uumamaa",
+    "operational": "Haala Hojii — Ragaa OEB Jirtu",
+    "badge": "Haala Ragaa",
+    "warning": "Ragaa demo uumamaa ilaalaa jirta. Ragaan kun galmeewwan OEB dhugaa hin bakka buutu."
+  },
+  "ai": {
+    "disclaimer": "AI gorsa qofa kenna. Murteen xumuraa namoota aangoo qaban harka jira.",
+    "confidence": {
+      "high": "Amantaa Guddaa",
+      "medium": "Amantaa Giddugaleessaa",
+      "low": "Amantaa Xiqqaa",
+      "insufficient": "Ragaan Gahaa Miti"
+    },
+    "labels": {
+      "dropoutIndicator": "Mallattoo Baqannaa Barataa",
+      "teacherDemand": "Tilmaama Barbaachisummaa Barsiisaa",
+      "resourceAllocation": "Gorsa Raabsa Qabeenya",
+      "schoolPerformance": "Tilmaama Raawwii Mana Barumsaa",
+      "equityGap": "Mallattoo Araaraa Walqixxummaa"
+    },
+    "actions": {
+      "approve": "Gorsa Fudhachuu",
+      "override": "Jijjiiri",
+      "dismiss": "Haqi",
+      "viewDetails": "Bal'inaan Ilaali",
+      "providejustification": "Sababni Kee Maal?"
+    },
+    "governance": {
+      "pendingReview": "Ilaalcha Eegaa",
+      "approved": "Fudhatame",
+      "overridden": "Jijjiirrame",
+      "dismissed": "Haqame",
+      "expired": "Yeroon Darbee",
+      "justificationRequired": "Itti fuusuuf sababni barbaachisaadha",
+      "overrideReasonRequired": "Maaloo gorsa kana jijjiiruuf sababni kee kaa'i"
+    }
+  },
+  "nav": {
+    "dashboard": "Gabatee Hoji-gaggeessaa",
+    "analytics": "Xiinxala",
+    "schools": "Manneen Barumsaa",
+    "teachers": "Barsiisota",
+    "students": "Barattoota",
+    "attendance": "Argamuu",
+    "aiInsights": "Hubannoo AI",
+    "policySimulation": "Muudannoo Imaammata",
+    "monitoring": "To'annoo AI",
+    "governance": "Bulchiinsa",
+    "settings": "Qindaa'ina"
+  },
+  "auth": {
+    "signIn": "Seeni",
+    "signOut": "Bahi",
+    "email": "Imeelii",
+    "password": "Jecha Darbii",
+    "forgotPassword": "Jecha darbii dagatte?",
+    "unauthorized": "Qabeenyi kana ilaalu hayyama hin qabdu"
+  },
+  "roles": {
+    "super_admin": "Bulchaa Ol'aanaa",
+    "zone_admin": "Bulchaa Naannoo",
+    "woreda_admin": "Bulchaa Aanaa",
+    "kebele_officer": "Ogeessa Ganda",
+    "school_admin": "Bulchaa Mana Barumsaa",
+    "teacher": "Barsiisaa",
+    "analyst": "Xiinxalaa",
+    "auditor": "Hordoffii"
+  },
+  "zones": {
+    "region": "Naannoo",
+    "zone": "Godina",
+    "woreda": "Aanaa",
+    "kebele": "Ganda"
+  },
+  "schools": {
+    "title": "Manneen Barumsaa",
+    "add": "Mana Barumsaa Dabaluu",
+    "types": {
+      "primary": "Sadarkaa Jalqabaa",
+      "secondary": "Sadarkaa Lammaffaa",
+      "preparatory": "Qophaa'inaa",
+      "tvet": "Leenjii Ogummaa",
+      "special_needs": "Fedhii Addaa",
+      "informal": "Barnoota Idilee Hin Taane"
+    },
+    "status": {
+      "active": "Socho'aa",
+      "inactive": "Socho'uu Dhiisee",
+      "under_construction": "Ijaaramaa Jira",
+      "merged": "Walitti Makame",
+      "closed": "Cufame"
+    }
+  },
+  "students": {
+    "title": "Barattoota",
+    "add": "Barattoo Galmeessuu",
+    "enrollmentStatus": {
+      "enrolled": "Galmaame",
+      "transferred_in": "Dhufe",
+      "transferred_out": "Deeme",
+      "dropped_out": "Bahe",
+      "graduated": "Eebbifame",
+      "deceased": "Du'e"
+    }
+  },
+  "teachers": {
+    "title": "Barsiisota",
+    "add": "Barsiisaa Dabaluu",
+    "qualifications": {
+      "certificate": "Waraqaa Ragaa",
+      "diploma": "Diiploomaa",
+      "degree": "Digrii",
+      "masters": "Maastarsii",
+      "phd": "PhD"
+    }
+  },
+  "quality": {
+    "completeness": "Guutuummaatiin",
+    "freshness": "Haaromsa",
+    "consistency": "Walsimaa",
+    "composite": "Qulqullina Walii Galaa",
+    "low": "Ragaa Qulqullina Gadi Aanaa",
+    "medium": "Ragaa Qulqullina Giddu Galeessaa",
+    "high": "Ragaa Qulqullina Ol'aanaa"
+  }
+}

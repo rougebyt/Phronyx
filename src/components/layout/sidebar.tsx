@@ -1,0 +1,175 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useTranslations } from 'next-intl'
+import { useUserProfile } from '@/hooks/use-user-profile'
+import { getVisibleNavItems, ROLE_LABELS } from '@/config/navigation'
+import { DATA_MODE, IS_DEMO_MODE } from '@/config/data-mode'
+import { signOutAction } from '@/features/auth/actions'
+
+// ── Inline SVG Icons ──────────────────────────────────────────
+const icons: Record<string, React.ReactNode> = {
+  grid: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+    </svg>
+  ),
+  building: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
+    </svg>
+  ),
+  users: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>
+      <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+    </svg>
+  ),
+  'graduation-cap': (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M22 10v6M2 10l10-5 10 5-10 5-10-5z"/>
+      <path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5"/>
+    </svg>
+  ),
+  'calendar-check': (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+    </svg>
+  ),
+  'bar-chart': (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M18 20V10M12 20V4M6 20v-6"/>
+    </svg>
+  ),
+  sparkles: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3zM5 17l.75 2.25L8 20l-2.25.75L5 23l-.75-2.25L2 20l2.25-.75L5 17zM19 3l.75 2.25L22 6l-2.25.75L19 9l-.75-2.25L16 6l2.25-.75L19 3z"/>
+    </svg>
+  ),
+  'shield-check': (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>
+    </svg>
+  ),
+  activity: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+    </svg>
+  ),
+  settings: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.07 4.93l-1.41 1.41M4.93 4.93l1.41 1.41M19.07 19.07l-1.41-1.41M4.93 19.07l1.41-1.41M12 2v2M12 20v2M2 12h2M20 12h2"/>
+    </svg>
+  ),
+  logout: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4">
+      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>
+    </svg>
+  ),
+}
+
+interface SidebarProps {
+  locale: string
+}
+
+export function Sidebar({ locale }: SidebarProps) {
+  const pathname = usePathname()
+  const t = useTranslations('nav')
+  const { data: profile } = useUserProfile()
+  const navItems = getVisibleNavItems(profile?.role)
+
+  function isActive(href: string): boolean {
+    const full = `/${locale}${href}`
+    if (href === '/dashboard') return pathname === full
+    return pathname.startsWith(full)
+  }
+
+  return (
+    <aside className="w-60 shrink-0 flex flex-col bg-[#0d1117] border-r border-white/5 h-screen sticky top-0">
+
+      {/* Logo */}
+      <div className="flex items-center gap-3 px-5 py-5 border-b border-white/5">
+        <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" className="w-4 h-4">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <p className="text-white text-sm font-semibold leading-none">OEB Platform</p>
+          <p className="text-slate-500 text-[10px] mt-0.5 leading-none">Oromia Education Bureau</p>
+        </div>
+      </div>
+
+      {/* Data mode badge */}
+      <div className="px-4 py-3 border-b border-white/5">
+        <div className={`flex items-center gap-2 rounded-lg px-3 py-2 ${IS_DEMO_MODE ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-green-500/10 border border-green-500/20'}`}>
+          <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${IS_DEMO_MODE ? 'bg-amber-400 animate-pulse' : 'bg-green-400'}`} />
+          <span className={`text-[10px] font-medium tracking-wider uppercase ${IS_DEMO_MODE ? 'text-amber-400' : 'text-green-400'}`}>
+            {IS_DEMO_MODE ? 'Demo Mode' : 'Operational'}
+          </span>
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
+        {navItems.map((item) => {
+          const active = isActive(item.href)
+          return (
+            <Link
+              key={item.key}
+              href={`/${locale}${item.href}`}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150 group ${
+                active
+                  ? 'bg-blue-600/15 text-blue-400 border border-blue-500/20'
+                  : 'text-slate-500 hover:text-slate-200 hover:bg-white/5'
+              }`}
+            >
+              <span className={active ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'}>
+                {icons[item.icon]}
+              </span>
+              <span className="font-medium">{t(item.key as keyof typeof t)}</span>
+              {active && (
+                <div className="ml-auto w-1 h-1 rounded-full bg-blue-400" />
+              )}
+            </Link>
+          )
+        })}
+      </nav>
+
+      {/* User section */}
+      <div className="border-t border-white/5 p-4">
+        {profile ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 px-1">
+              <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0">
+                <span className="text-blue-400 text-xs font-semibold">
+                  {profile.full_name?.charAt(0)?.toUpperCase() ?? '?'}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <p className="text-white text-xs font-medium truncate">{profile.full_name}</p>
+                <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[profile.role]}</p>
+              </div>
+            </div>
+            <form action={signOutAction.bind(null, locale)}>
+              <button
+                type="submit"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/5 transition-all duration-150 text-sm"
+              >
+                {icons.logout}
+                <span>Sign out</span>
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="h-12 rounded-lg bg-white/5 animate-pulse" />
+        )}
+      </div>
+    </aside>
+  )
+}
