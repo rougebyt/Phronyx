@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { getSchools } from '@/features/schools/queries'
-import { SchoolStatusBadge, SchoolTypeBadge, QualityBadge } from '@/components/shared/badge'
+import { SchoolStatusBadge, SchoolTypeBadge } from '@/components/shared/badge'
 import { Pagination } from '@/components/shared/pagination'
 
 interface SchoolsPageProps {
@@ -100,7 +100,7 @@ export default async function SchoolsPage({ params, searchParams }: SchoolsPageP
             <table className="w-full">
               <thead>
                 <tr className="border-b border-white/5">
-                  {['School', 'Type', 'Location', 'Status', 'Quality', ''].map((h) => (
+                  {['School', 'Type', 'Location', 'Status', ''].map((h) => (
                     <th key={h} className="px-5 py-3.5 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       {h}
                     </th>
@@ -135,10 +135,6 @@ export default async function SchoolsPage({ params, searchParams }: SchoolsPageP
                     </td>
                     <td className="px-5 py-4">
                       <SchoolStatusBadge status={school.operational_status} />
-                    </td>
-                    <td className="px-5 py-4">
-                      {/* Quality score shown when available */}
-                      <span className="text-slate-600 text-xs">—</span>
                     </td>
                     <td className="px-5 py-4">
                       <Link href={`/${locale}/schools/${school.id}`}>
