@@ -1,0 +1,35 @@
+{
+  "model_name": "teacher_demand_forecast",
+  "model_version": "1.0.0",
+  "algorithm": "lightgbm_regressor",
+  "data_mode": "demo",
+  "training_source": "synthetic",
+  "training_date": "2026-05-07",
+  "training_rows": 266,
+  "feature_columns": [
+    "total_enrolled",
+    "total_teachers",
+    "qualified_teachers",
+    "student_teacher_ratio",
+    "school_attendance_rate_30d",
+    "has_electricity",
+    "has_water",
+    "gender_parity_index"
+  ],
+  "target_variable": "teacher_shortage_score",
+  "metrics": {
+    "mae": 3.3097,
+    "rmse": 4.1537,
+    "r2": 0.0908
+  },
+  "shap_feature_importance": {
+    "qualified_teachers": 0.950804,
+    "total_enrolled": 0.889774,
+    "school_attendance_rate_30d": 0.782939,
+    "has_electricity": 0.720754,
+    "gender_parity_index": 0.451776,
+    "has_water": 0.44319,
+    "total_teachers": 0.353872,
+    "student_teacher_ratio": 0.0
+  }
+}

@@ -4,8 +4,7 @@ export interface NavItem {
   key: string
   href: string
   icon: string
-  roles: UserRole[]        // which roles can see this item
-  phase?: number           // future phases are shown but disabled
+  roles: UserRole[]
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -38,6 +37,18 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/attendance',
     icon: 'calendar-check',
     roles: ['super_admin', 'zone_admin', 'woreda_admin', 'kebele_officer', 'school_admin', 'teacher'],
+  },
+  {
+    key: 'inventory',
+    href: '/inventory',
+    icon: 'package',
+    roles: ['super_admin', 'zone_admin', 'woreda_admin', 'school_admin', 'analyst', 'auditor'],
+  },
+  {
+    key: 'documents',
+    href: '/documents',
+    icon: 'folder',
+    roles: ['super_admin', 'zone_admin', 'woreda_admin', 'school_admin'],
   },
   {
     key: 'analytics',
@@ -77,12 +88,12 @@ export function getVisibleNavItems(role: UserRole | undefined): NavItem[] {
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: 'Super Administrator',
-  zone_admin: 'Zone Administrator',
-  woreda_admin: 'Woreda Administrator',
+  super_admin:    'Super Administrator',
+  zone_admin:     'Zone Administrator',
+  woreda_admin:   'Woreda Administrator',
   kebele_officer: 'Kebele Officer',
-  school_admin: 'School Administrator',
-  teacher: 'Teacher',
-  analyst: 'Analyst',
-  auditor: 'Auditor',
+  school_admin:   'School Administrator',
+  teacher:        'Teacher',
+  analyst:        'Analyst',
+  auditor:        'Auditor',
 }

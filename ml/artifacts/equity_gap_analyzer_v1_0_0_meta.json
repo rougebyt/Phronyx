@@ -1,0 +1,50 @@
+{
+  "model_name": "equity_gap_analyzer",
+  "model_version": "1.0.0",
+  "algorithm": "xgboost",
+  "data_mode": "demo",
+  "training_source": "synthetic",
+  "training_date": "2026-05-07",
+  "training_rows": 800,
+  "feature_columns": [
+    "attendance_rate_30d",
+    "attendance_rate_90d",
+    "consecutive_absences",
+    "avg_score_current_term",
+    "failing_subjects_count",
+    "distance_to_school_km",
+    "grade_level",
+    "gender_encoded",
+    "student_teacher_ratio",
+    "has_electricity",
+    "has_water",
+    "textbook_stock_estimate",
+    "feature_completeness"
+  ],
+  "target_variable": "is_underserved",
+  "underserved_definition": "2+ of: [female+distance>3km, attendance<70%, score<50, no electricity+water]",
+  "metrics": {
+    "accuracy": 1.0,
+    "f1_score": 1.0,
+    "roc_auc": 1.0
+  },
+  "equity_breakdown": {
+    "female_risk": 0.1155,
+    "male_risk": 0.0219
+  },
+  "shap_feature_importance": {
+    "distance_to_school_km": 2.313732,
+    "attendance_rate_30d": 2.244699,
+    "has_water": 1.387733,
+    "has_electricity": 1.279182,
+    "gender_encoded": 1.150406,
+    "attendance_rate_90d": 0.393939,
+    "textbook_stock_estimate": 0.177693,
+    "grade_level": 0.169211,
+    "feature_completeness": 0.1385,
+    "failing_subjects_count": 0.041961,
+    "consecutive_absences": 0.021298,
+    "avg_score_current_term": 0.0,
+    "student_teacher_ratio": 0.0
+  }
+}

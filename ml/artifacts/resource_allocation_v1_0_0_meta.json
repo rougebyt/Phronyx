@@ -1,0 +1,37 @@
+{
+  "model_name": "resource_allocation",
+  "model_version": "1.0.0",
+  "algorithm": "random_forest_regressor",
+  "data_mode": "demo",
+  "training_source": "synthetic",
+  "training_date": "2026-05-07",
+  "training_rows": 29,
+  "feature_columns": [
+    "total_enrolled",
+    "student_teacher_ratio",
+    "textbook_stock_estimate",
+    "textbook_per_student",
+    "school_attendance_rate_30d",
+    "has_electricity",
+    "has_water",
+    "has_latrine",
+    "qualified_teachers_ratio"
+  ],
+  "target_variable": "resource_priority_score",
+  "metrics": {
+    "mae": 3.0313,
+    "rmse": 3.7747,
+    "r2": 0.8528
+  },
+  "shap_feature_importance": {
+    "school_attendance_rate_30d": 8.752838,
+    "has_electricity": 0.877749,
+    "qualified_teachers_ratio": 0.701943,
+    "has_water": 0.386133,
+    "total_enrolled": 0.333171,
+    "has_latrine": 0.302713,
+    "textbook_per_student": 0.264989,
+    "textbook_stock_estimate": 0.103739,
+    "student_teacher_ratio": 0.0
+  }
+}
