@@ -144,9 +144,9 @@ export default async function DashboardPage() {
             {[
               { label: 'Core entity contracts', status: 'healthy' },
               { label: 'Event stream ingestion', status: 'healthy' },
-              { label: 'Feature view refresh', status: 'pending' },
-              { label: 'AI model inference', status: 'inactive' },
-              { label: 'Drift monitoring', status: 'inactive' },
+              { label: 'Feature view refresh', status: 'healhty' },
+              { label: 'AI model inference', status: 'healthy' },
+              { label: 'Drift monitoring', status: 'healthy' },
             ].map((item) => (
               <div key={item.label} className="flex items-center justify-between py-1">
                 <span className="text-slate-400 text-sm">{item.label}</span>
@@ -172,10 +172,10 @@ export default async function DashboardPage() {
             {[
               { label: 'Phase 0 — Foundation & Data Architecture', done: true },
               { label: 'Phase 1 — Auth & Hierarchy', done: true },
-              { label: 'Phase 2 — Core Operational Modules', done: false, active: true },
-              { label: 'Phase 3 — Realtime & Offline Collection', done: false },
-              { label: 'Phase 4 — AI Intelligence Core', done: false },
-              { label: 'Phase 4.5 — Governance & Simulation', done: false },
+              { label: 'Phase 2 — Core Operational Modules', done: true, active: true },
+              { label: 'Phase 3 — Realtime & Offline Collection', done: true },
+              { label: 'Phase 4 — AI Intelligence Core', done: true },
+              { label: 'Phase 4.5 — Governance & Simulation', done: true },
             ].map((phase) => (
               <div key={phase.label} className="flex items-center gap-3">
                 <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
