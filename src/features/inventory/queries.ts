@@ -137,7 +137,7 @@ export async function getSchoolInventory(school_id: string) {
   const [schoolResult, eventsResult] = await Promise.all([
     supabase
       .from('schools')
-      .select('id, name, school_type, kebele_id')
+      .select('id, name, school_type, unit_id')
       .eq('id', school_id)
       .single(),
     supabase

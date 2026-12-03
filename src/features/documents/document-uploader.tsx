@@ -5,7 +5,7 @@ import { uploadDocumentAction, type DocumentUploadState } from './actions'
 
 const initial: DocumentUploadState = { error: null, success: false }
 
-export function DocumentUploader({ school_id, locale }: { school_id: string; locale: string }) {
+export function DocumentUploader({ school_id }: { school_id: string }) {
   const [state, formAction, isPending] = useActionState(uploadDocumentAction, initial)
   const fileRef = useRef<HTMLInputElement>(null)
 

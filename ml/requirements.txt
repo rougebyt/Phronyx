@@ -1,4 +1,4 @@
-# OEB Platform — ML Python Requirements
+# Education Platform — ML Python Requirements
 # Install with: pip install -r requirements.txt
 
 # Supabase client

@@ -1,5 +1,5 @@
 """
-OEB Platform — School Performance Forecast Model
+Education Platform — School Performance Forecast Model
 Fixed: clamp accuracy_score to [0,1] before DB insert
        use pass/fail threshold instead of raw regression
 """
@@ -46,7 +46,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "avg_pass_rate"
 
 print("=" * 55)
-print("OEB Platform — School Performance Forecast Training")
+print("Education Platform — School Performance Forecast Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)

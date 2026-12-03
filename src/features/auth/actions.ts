@@ -9,14 +9,6 @@ import { z } from 'zod'
 const SignInSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  locale: z.string().default('en'),
-})
-
-const SignUpSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  full_name: z.string().min(2, 'Full name is required'),
-  locale: z.string().default('en'),
 })
 
 export type AuthActionState = {
@@ -32,7 +24,6 @@ export async function signInAction(
   const parsed = SignInSchema.safeParse({
     email: formData.get('email'),
     password: formData.get('password'),
-    locale: formData.get('locale') ?? 'en',
   })
 
   if (!parsed.success) {
@@ -58,17 +49,16 @@ export async function signInAction(
     return { error: message, success: false }
   }
 
-  const locale = parsed.data.locale
   revalidatePath('/', 'layout')
-  redirect(`/${locale}/schools`)
+  redirect('/schools')
 }
 
 // ── Sign Out ──────────────────────────────────────────────────
-export async function signOutAction(locale: string = 'en'): Promise<void> {
+export async function signOutAction(): Promise<void> {
   const supabase = await createClient()
   await supabase.auth.signOut()
   revalidatePath('/', 'layout')
-  redirect(`/${locale}/sign-in`)
+  redirect('/sign-in')
 }
 
 // ── Get Current User Profile ──────────────────────────────────

@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/supabase'
 
 // ⚠️  NEVER expose this client to the browser.
 // Used only in server-side trusted contexts:
@@ -11,7 +10,7 @@ if (typeof window !== 'undefined') {
   throw new Error('Admin Supabase client must not be used in browser context.')
 }
 
-export const supabaseAdmin = createClient<Database>(
+export const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
   {

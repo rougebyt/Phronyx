@@ -8,10 +8,9 @@ const initial: DecisionState = { error: null, success: false }
 
 interface DecisionFormProps {
   recommendationId: string
-  locale: string
 }
 
-export function DecisionForm({ recommendationId, locale }: DecisionFormProps) {
+export function DecisionForm({ recommendationId }: DecisionFormProps) {
   const [state, formAction, isPending] = useActionState(submitDecisionAction, initial)
   const [decision, setDecision] = useState<'approved' | 'overridden' | 'dismissed' | null>(null)
 
@@ -35,7 +34,7 @@ export function DecisionForm({ recommendationId, locale }: DecisionFormProps) {
     <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-5">
       <div>
         <p className="text-white font-semibold text-sm mb-1">Human Review Required</p>
-        <p className="text-slate-500 text-xs leading-relaxed">{AI_ADVISORY_DISCLAIMER.en}</p>
+        <p className="text-slate-500 text-xs leading-relaxed">{AI_ADVISORY_DISCLAIMER}</p>
       </div>
 
       <form action={formAction} className="space-y-4">

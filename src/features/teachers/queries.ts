@@ -7,7 +7,7 @@ export interface TeacherWithSchool extends Teacher {
     id: string
     name: string
     school_type: string
-    kebele_id: string
+    unit_id: string
   } | null
 }
 
@@ -34,7 +34,7 @@ export async function getTeachers(filter: TeachersFilter = {}) {
     .select(`
       *,
       schools:assigned_school_id (
-        id, name, school_type, kebele_id
+        id, name, school_type, unit_id
       )
     `, { count: 'exact' })
     .eq('data_mode', DATA_MODE)
@@ -77,7 +77,7 @@ export async function getTeacherById(id: string) {
     .select(`
       *,
       schools:assigned_school_id (
-        id, name, school_type, kebele_id
+        id, name, school_type, unit_id
       )
     `)
     .eq('id', id)

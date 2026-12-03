@@ -1,5 +1,5 @@
 """
-OEB Platform — Inference Pipeline
+Education Platform — Inference Pipeline
 ===================================
 Loads trained model artifacts, runs predictions on feature views,
 writes results to ai_recommendations table with SHAP explanations.
@@ -449,7 +449,7 @@ def run_resource_allocation_inference(sb, dry_run: bool = False):
 
 # ── Main ──────────────────────────────────────────────────────
 def main():
-    parser = argparse.ArgumentParser(description="OEB Inference Pipeline")
+    parser = argparse.ArgumentParser(description="Education Platform Inference Pipeline")
     parser.add_argument("--model", type=str, default="all",
                         choices=["all", "dropout_indicator", "school_performance",
                                  "equity_gap_analyzer", "resource_allocation"],
@@ -459,7 +459,7 @@ def main():
     args = parser.parse_args()
 
     print("=" * 55)
-    print("OEB Platform — Inference Pipeline")
+    print("Education Platform — Inference Pipeline")
     print(f"Mode: {'DRY RUN' if args.dry_run else 'LIVE'} | Data: {DATA_MODE.upper()}")
     print("=" * 55)
 

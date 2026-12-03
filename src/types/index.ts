@@ -1,33 +1,46 @@
 // ============================================================
-// OEB Platform — Global Type Definitions
+// Education Platform — Global Type Definitions
 // Mirrors database enums and core entity shapes exactly
 // ============================================================
 
 // ── Data Mode ────────────────────────────────────────────────
 export type DataMode = 'demo' | 'operational'
 
-// ── Administrative Hierarchy ─────────────────────────────────
-export type ZoneLevel = 'region' | 'zone' | 'woreda' | 'kebele'
-
-export interface AdministrativeZone {
+// ── Configurable Organizational Hierarchy ────────────────────
+export interface OrganizationalUnit {
   id: string
-  parent_zone_id: string | null
+  organization_id: string
+  parent_unit_id: string | null
   name: string
-  afan_oromo_name: string | null
-  zone_level: ZoneLevel
   code: string | null
+  level_id: string
   is_active: boolean
   created_at: string
   updated_at: string
 }
 
+export interface OrganizationalLevel {
+  id: string
+  organization_id: string
+  name: string
+  label: string
+  sort_order: number
+  is_active: boolean
+}
+
+export interface Organization {
+  id: string
+  name: string
+  code: string | null
+  is_active: boolean
+}
+
 // ── User & Auth ───────────────────────────────────────────────
 export type UserRole =
   | 'super_admin'
-  | 'zone_admin'
-  | 'woreda_admin'
-  | 'kebele_officer'
-  | 'school_admin'
+  | 'organization_admin'
+  | 'unit_admin'
+  | 'institution_admin'
   | 'teacher'
   | 'analyst'
   | 'auditor'
@@ -36,9 +49,9 @@ export interface UserProfile {
   id: string
   full_name: string
   role: UserRole
-  zone_id: string | null
+  organization_id: string | null
+  unit_id: string | null
   school_id: string | null
-  preferred_lang: 'en' | 'om'
   is_active: boolean
   created_at: string
   updated_at: string
@@ -62,9 +75,9 @@ export type OperationalStatus =
 
 export interface School {
   id: string
-  kebele_id: string
+  unit_id: string
   name: string
-  afan_oromo_name: string | null
+  alternate_name: string | null
   school_type: SchoolType
   operational_status: OperationalStatus
   emis_code: string | null

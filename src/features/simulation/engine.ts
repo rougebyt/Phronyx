@@ -1,5 +1,5 @@
 /**
- * OEB Platform — Policy Simulation Engine
+ * Education Platform — Policy Simulation Engine
  *
  * Counterfactual estimation using SHAP feature weights from trained models.
  * No retraining — applies parameter deltas to current feature values
@@ -159,7 +159,7 @@ export function runSimulation(
       performance_delta:    Math.round(perfDelta * 10) / 10,
       resource_delta:       Math.round(resourceDelta * 10) / 10,
       confidence:           'medium',
-      reasoning:            `Attendance outreach programs in similar contexts (rural Ethiopia) have shown 8-12% improvement. Using conservative 10% estimate. Attendance is the strongest predictor in our model at ${Math.abs(PERFORMANCE_WEIGHTS.school_attendance_rate_30d * 100).toFixed(0)} points per unit.`,
+      reasoning:            `Attendance outreach programs in similar educational contexts have shown 8-12% improvement. Using conservative 10% estimate. Attendance is the strongest predictor in our model at ${Math.abs(PERFORMANCE_WEIGHTS.school_attendance_rate_30d * 100).toFixed(0)} points per unit.`,
     })
   }
 

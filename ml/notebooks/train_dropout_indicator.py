@@ -1,5 +1,5 @@
 """
-OEB Platform — Dropout Indicator Model
+Education Platform — Dropout Indicator Model
 =======================================
 Fixed: label building now pulls ALL students (not just enrolled)
        by joining enrollment_events dropout records with student features
@@ -59,7 +59,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "dropout_risk"
 
 print("=" * 55)
-print("OEB Platform — Dropout Indicator Training")
+print("Education Platform — Dropout Indicator Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)

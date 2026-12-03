@@ -77,8 +77,8 @@ export async function submitDecisionAction(
 
   if (updateError) return { error: `Failed to update status: ${updateError.message}`, success: false }
 
-  revalidatePath('/[locale]/(app)/ai', 'page')
-  revalidatePath('/[locale]/(app)/governance', 'page')
+  revalidatePath('/(app)/ai', 'page')
+  revalidatePath('/(app)/governance', 'page')
 
   return { error: null, success: true }
 }

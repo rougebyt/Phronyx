@@ -1,9 +1,8 @@
 import type { DataMode } from '@/types'
 
 // ============================================================
-// OEB Platform — Data Mode Configuration
-// This is the application-level enforcement of the
-// Demo / Operational mode invariant from the Data Strategy Plan
+// Education Platform — Data Mode Configuration
+// This enforces the Demo / Operational mode invariant.
 // ============================================================
 
 export const DATA_MODE: DataMode =
@@ -17,22 +16,13 @@ export const IS_OPERATIONAL_MODE = DATA_MODE === 'operational'
 export const DATA_MODE_FILTER = DATA_MODE
 
 // Human-readable label for UI display
-export const DATA_MODE_LABEL: Record<DataMode, { en: string; om: string }> = {
-  demo: {
-    en: 'Demo Mode — Synthetic Data',
-    om: 'Haala Agarsiisuuf — Ragaa Uumamaa',
-  },
-  operational: {
-    en: 'Operational Mode — Live OEB Data',
-    om: 'Haala Hojii — Ragaa OEB Jirtu',
-  },
+export const DATA_MODE_LABEL: Record<DataMode, string> = {
+  demo: 'Demo Mode — Synthetic Data',
+  operational: 'Operational Mode — Live Data',
 }
 
-// Disclaimer shown on all AI insight surfaces per plan section 7
-export const AI_ADVISORY_DISCLAIMER = {
-  en: 'AI provides advisory insights only. Final decisions remain with authorized human officials.',
-  om: 'AI gorsa qofa kenna. Murteen xumuraa namoota aangoo qaban harka jira.',
-}
+export const AI_ADVISORY_DISCLAIMER =
+  'AI provides advisory insights only. Final decisions remain with authorized human reviewers.'
 
 // Validate mode consistency — call on app startup
 export function assertDataModeConsistency(): void {
@@ -43,8 +33,7 @@ export function assertDataModeConsistency(): void {
   }
   if (IS_OPERATIONAL_MODE) {
     console.warn(
-      '[OEB] OPERATIONAL MODE ACTIVE — All queries consuming live OEB data. ' +
-        'Synthetic datasets are locked.'
+      'OPERATIONAL MODE ACTIVE — Queries consume live data and synthetic datasets are locked.'
     )
   }
 }

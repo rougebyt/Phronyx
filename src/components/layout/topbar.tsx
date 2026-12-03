@@ -1,7 +1,6 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import Link from 'next/link'
 import { AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
 import { useUserProfile } from '@/hooks/use-user-profile'
 import { ROLE_LABELS } from '@/config/navigation'
@@ -20,8 +19,8 @@ const PAGE_LABELS: Record<string, string> = {
   settings:   'Settings',
 }
 
-function getPageKey(pathname: string, locale: string): string {
-  const stripped = pathname.replace(`/${locale}`, '')
+function getPageKey(pathname: string): string {
+  const stripped = pathname
   const map: Record<string, string> = {
     '/dashboard':  'dashboard',
     '/schools':    'schools',
@@ -41,14 +40,10 @@ function getPageKey(pathname: string, locale: string): string {
   return match ? (map[match] ?? 'dashboard') : 'dashboard'
 }
 
-interface TopBarProps {
-  locale: string
-}
-
-export function TopBar({ locale }: TopBarProps) {
+export function TopBar() {
   const pathname = usePathname()
   const { data: profile } = useUserProfile()
-  const pageKey = getPageKey(pathname, locale)
+  const pageKey = getPageKey(pathname)
   const isAiPage = pathname.includes('/ai') || pathname.includes('/governance')
 
   return (
@@ -63,28 +58,10 @@ export function TopBar({ locale }: TopBarProps) {
             <circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>
           </svg>
           <p className="text-blue-400/80 text-[10px] leading-snug">
-            {AI_ADVISORY_DISCLAIMER.en}
+            {AI_ADVISORY_DISCLAIMER}
           </p>
         </div>
       )}
-
-      {/* Language switcher */}
-      <div className="flex items-center gap-1 bg-white/5 rounded-lg p-1">
-        {(['en', 'om'] as const).map((lang) => {
-          const current = pathname.replace(`/${locale}`, `/${lang}`)
-          return (
-            <Link
-              key={lang}
-              href={current}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-150 ${
-                locale === lang ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              {lang === 'en' ? 'EN' : 'OM'}
-            </Link>
-          )
-        })}
-      </div>
 
       {profile && profile.role !== 'super_admin' && (
         <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5">

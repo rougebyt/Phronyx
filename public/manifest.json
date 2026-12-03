@@ -1,7 +1,7 @@
 {
-  "name": "OEB Platform",
-  "short_name": "OEB",
-  "description": "Oromia Education Bureau — Decision Intelligence System",
+  "name": "Education Intelligence Platform",
+  "short_name": "EduIntel",
+  "description": "Configurable education data management and decision-support platform",
   "start_url": "/en/attendance",
   "display": "standalone",
   "background_color": "#080d18",

@@ -1,185 +1,166 @@
-# OEB Platform
+# Education Intelligence Platform
 
-OEB Platform is a web application for exploring and managing education data across the Oromia administrative hierarchy. It brings school, teacher, student, attendance, and resource information together with analytics, AI-generated advisory recommendations, and governance workflows.
+A generic, English-only education data management, analytics, and decision-support platform built with Next.js and Supabase. It supports configurable organizational hierarchies, scoped roles, schools, teachers, students, attendance, inventory, documents, advisory AI insights, policy simulation, governance review, and ML model monitoring.
 
-The application is built for authenticated users and supports English and Afan Oromo. It can run against synthetic demo data or operational data, with the active data mode selected through configuration. The demo generator and included machine-learning scripts are intended for development and demonstration; generated records and model outputs should not be treated as official education statistics or as decisions about individual students or schools.
+Synthetic demo data is clearly separated from operational data. AI outputs are advisory and require human review; they are not guaranteed outcomes or authoritative decisions.
 
-## What the application includes
+## Features
 
-- **Dashboard and analytics:** summary views and charts for education-system indicators.
-- **Schools:** browse the school directory, inspect school details, and view facilities and operational information.
-- **Teachers:** review teacher records and details, including assignment, qualification, and employment information.
-- **Students:** review student records, enrollment, and student details.
-- **Attendance:** view and record student attendance events.
-- **Inventory:** review school resources and related resource events.
-- **Documents:** upload and manage school-related documents in Supabase Storage. The uploader accepts PDF, image, spreadsheet, Word, and CSV files up to 10 MB.
-- **AI insights:** review model recommendations, scores, confidence, data sufficiency notes, and feature explanations.
-- **Policy simulation:** explore modeled policy scenarios using the application's simulation engine.
-- **Governance:** inspect AI recommendations and decision history, including human review and overrides.
-- **Monitoring:** inspect registered models, model activity, and recommendation logs.
-- **Settings:** application settings intended for authorized administrators.
-
-Navigation is filtered by the signed-in user's profile role. The roles represented in the application are super administrator, zone administrator, woreda administrator, kebele officer, school administrator, teacher, analyst, and auditor. Supabase authentication protects application routes; users are expected to be provisioned through the configured Supabase project.
+- Configurable organizations and nested organizational units
+- Organization-, unit-, and institution-scoped authorization
+- School, teacher, student, attendance, inventory, and document management
+- Dashboard charts and hierarchical reporting hooks
+- AI recommendations with confidence and SHAP explanations
+- Human approval, override, dismissal, and decision history
+- Policy simulation and ML model monitoring
+- Demo and operational data modes
+- Supabase authentication, Row Level Security, and scoped Storage policies
 
 ## Technology
 
-- Next.js 16 with the App Router and React 19
-- TypeScript
-- Supabase Auth, Postgres, and Storage
-- `next-intl` localization with English (`en`) and Afan Oromo (`om`)
-- Tailwind CSS 4
-- TanStack Query and Recharts
-- Python scripts for synthetic data generation, model training, and inference
-- Scikit-learn, XGBoost, LightGBM, SHAP, pandas, and joblib for the ML workflow
+- Next.js 16 App Router, React 19, TypeScript
+- Tailwind CSS 4 and Recharts
+- Supabase Auth, Postgres, RLS, Storage
+- TanStack Query
+- Python, scikit-learn, XGBoost, LightGBM, SHAP, NumPy, Pandas, joblib
 
-## Repository layout
+## Repository Layout
 
-```text
-oeb-platform/
-├── src/
-│   ├── app/[locale]/              # Localized pages and route layouts
-│   ├── components/                # Shared layout and UI components
-│   ├── config/                    # Navigation and data-mode configuration
-│   ├── features/                  # Domain queries, actions, and feature UI
-│   ├── i18n/                      # Locale routing and message setup
-│   ├── lib/supabase/              # Browser, server, and admin clients
-│   └── types/                     # Application and Supabase types
-├── messages/                      # English and Afan Oromo translations
-├── ml/
-│   ├── artifacts/                 # Versioned model files and metadata
-│   └── notebooks/                 # Generator, training, and inference scripts
-└── public/                        # Static assets, PWA manifest, and service worker
-```
+- `src/app` - locale-free Next.js routes
+- `src/features` - domain queries and server actions
+- `src/components` - layout and shared UI
+- `src/config` - navigation and data-mode configuration
+- `supabase/migrations` - reconstructive database bootstrap
+- `ml/notebooks` - synthetic generation, training, and inference
+- `ml/artifacts` - versioned demo model artifacts and metadata
+- `docs` - architecture and setup documentation
 
-## Requirements
+## Prerequisites
 
-- Node.js 20.9 or newer and npm
-- A Supabase project configured with the tables, views, authentication profiles, policies, and storage bucket used by the application
-- Python 3.10 or newer only if you plan to generate data or run the ML scripts
+- Node.js 20 or newer
+- npm
+- Python 3.10 or newer
+- A Supabase project
+- Supabase CLI for migration and local development
 
-The application source expects its Supabase schema to already exist. This repository does not include a database migration or seed sequence, so configure the database and its reference data before expecting populated pages or running the generator. The generator also expects seeded `administrative_zones` rows (a region and zone records), reference subjects and terms, and the target event tables.
+## Setup
 
-## Local application setup
+1. Install frontend dependencies:
 
-Run the commands from the `oeb-platform` directory:
+   ```bash
+   npm install
+   ```
 
-```bash
-npm install
-```
+2. Copy the environment template:
 
-Create `oeb-platform/.env.local` with the URL and public anonymous key for your Supabase project:
+   ```bash
+   cp .env.example .env.local
+   ```
 
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
-NEXT_PUBLIC_DATA_MODE=demo
-```
+3. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and, for trusted setup/ML commands, `SUPABASE_SERVICE_ROLE_KEY`.
 
-`NEXT_PUBLIC_DATA_MODE` accepts `demo` or `operational` and defaults to `demo` when omitted. It selects the `data_mode` used by application queries. Keep demo records and operational records separated in the database and ensure the database policies enforce the intended access rules. The `NEXT_PUBLIC_` variables are included in the browser build; never put a service-role key in a `NEXT_PUBLIC_` variable.
+4. Start a fresh Supabase project or local stack:
 
-Start the development server:
+   ```bash
+   supabase start
+   supabase db reset
+   ```
 
-```bash
-npm run dev
-```
+5. Start the application:
 
-Open [http://localhost:3000](http://localhost:3000). Locale-prefixed routes use `/en/...` for English and `/om/...` for Afan Oromo. Users without a Supabase session are redirected to the sign-in page. Create or invite accounts and corresponding `user_profiles` in Supabase before signing in; the app is configured as a closed, authenticated system.
+   ```bash
+   npm run dev
+   ```
 
-Other available scripts:
+The current migration creates the generic schema and Storage bucket. It does not claim or copy an existing production database. Reference, organization, role, and operational records must be provisioned explicitly.
 
-```bash
-npm run build    # Create a production build
-npm run start    # Serve the production build
-npm run lint     # Run ESLint
-```
+## Configurable Hierarchy
 
-## Data modes
+The model uses:
 
-The application supports two modes through `NEXT_PUBLIC_DATA_MODE`:
+- `organizations`
+- `organizational_levels`, which define ordered labels such as Region, District, or Campus
+- `organizational_units`, with arbitrary parent-child relationships
+- `schools.unit_id`, linking institutions to an organizational unit
+- `user_profiles.organization_id`, `unit_id`, and `school_id`, which separate role and scope
 
-| Mode | Intended use |
-| --- | --- |
-| `demo` | Synthetic records generated for development, review, or demonstration. This is the default. |
-| `operational` | Live education-system data in a separately prepared Supabase environment. |
+An organization can define any depth; there is no fixed number or set of administrative names. Parent and child units are traversed recursively for authorization and reporting.
 
-The selected mode is applied by feature queries through `data_mode` filtering. Switching the environment variable does not create, convert, or clean up records. Configure and verify the database, policies, and data before switching modes.
+## Roles and Scope
 
-## Synthetic data generator
+Default roles are:
 
-The bundled generator is `ml/notebooks/generate.py`. It connects directly to Supabase with a service-role key and inserts synthetic data for the Oromia education hierarchy. It generates woredas and kebeles under existing zones, schools, teachers, students, attendance events, enrollment events, academic outcomes, resource events, and school data-quality scores. Names and geography are approximations for demonstration.
+- `super_admin`
+- `organization_admin`
+- `unit_admin`
+- `institution_admin`
+- `teacher`
+- `analyst`
+- `auditor`
 
-Set up Python dependencies from the project directory:
+A role determines permitted actions. Organizational scope determines which units and institutions are visible. UI navigation is not a security boundary; Supabase RLS and server-side queries enforce access.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate       # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r ml/requirements.txt
-```
+## Data Modes
 
-Add the following server-side credentials to `oeb-platform/.env.local` for the generator. Use a disposable demo Supabase project and do not commit this file:
+Set `NEXT_PUBLIC_DATA_MODE=demo` or `NEXT_PUBLIC_DATA_MODE=operational`.
 
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
-```
+- Demo records use `data_mode='demo'` and must not be presented as real.
+- Operational records use `data_mode='operational'`.
+- Switching the application mode filters records; it does not convert or delete records.
+- Database RLS and application queries must continue to enforce mode isolation.
 
-Run a selected scale:
+## Synthetic Data
+
+Edit `ml/hierarchy.example.json`, which defines organization and hierarchy labels. Run:
 
 ```bash
-python ml/notebooks/generate.py --scale small
-python ml/notebooks/generate.py --scale medium
-python ml/notebooks/generate.py --scale large
+python3 -m pip install -r ml/requirements.txt
+python3 ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json
 ```
 
-The scale controls the number of source zones, woredas per zone, kebeles per woreda, schools per kebele, and students per school. Counts vary because schools and students are sampled within configured ranges. `small` is for quick development, `medium` for a larger demo, and `large` for heavier data-volume experiments. The script seeds its random generators for repeatable sampling, but it creates fresh UUIDs and inserts new rows on each run. It does not clear prior generated data, so rerunning it can duplicate the demo population. The `--mode` argument shown in some generator comments is not a mode switch: the script writes `data_mode="demo"` unconditionally.
-
-The synthetic data encodes assumptions such as lower attendance at greater distances, lower attendance in rural settings, poorer performance with teacher shortages, and more missing data in rural schools. These relationships are deliberately simulated to support demos and ML workflow development; they are not evidence of causal effects in the real education system.
-
-## Machine-learning workflow
-
-The `ml/notebooks` directory contains scripts to train five registered models:
-
-1. Dropout indicator
-2. School performance
-3. Equity gap analyzer
-4. Teacher demand forecast
-5. Resource allocation
-
-Train all five in sequence:
+Repeatable generation is seeded. To remove only demo organizations and demo-mode records:
 
 ```bash
-python ml/notebooks/train_all.py
+python3 ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json --reset-demo
 ```
 
-Individual training scripts can also be run directly, for example:
+The reset option does not select operational records. Demo hierarchy names use `demo-*` organization codes.
+
+## ML Workflows
+
+Install ML dependencies and train all available demo models:
 
 ```bash
-python ml/notebooks/train_dropout_indicator.py
+python3 ml/notebooks/train_all.py
 ```
 
-Training requires the prepared Supabase schema and feature data expected by each script, along with the service-role key in `.env.local`. Scripts save model artifacts and metadata under `ml/artifacts/` and register model versions in Supabase. The repository includes versioned artifacts, but registering/training models still requires a configured database.
-
-Run inference for all available models in dry-run mode, or select one model:
+Run inference:
 
 ```bash
-python ml/notebooks/run_inference.py --dry-run
-python ml/notebooks/run_inference.py --model dropout_indicator --dry-run
+python3 ml/notebooks/run_inference.py --help
 ```
 
-Without `--dry-run`, inference writes recommendations to Supabase and replaces pending recommendations for the selected models. Review the script and target environment before running a write-enabled inference job. The UI presents recommendations as advisory information; final decisions are intended to remain with authorized human officials.
+Model artifacts are synthetic or proxy demos unless explicitly replaced with verified production data. Do not present bundled metrics as production validation. See [ML pipeline documentation](docs/ML_PIPELINE.md).
 
-## Data and security notes
+## Storage
 
-- Keep `.env.local` and all service-role credentials out of version control.
-- The browser uses the Supabase anonymous key; server-side administrative scripts use the service-role key. The service-role key bypasses normal row-level security and must remain private.
-- The app depends on Supabase authentication, profile records, database access policies, and a document storage bucket. Configure least-privilege policies for the roles and data in your environment.
-- Demo data is synthetic and should remain clearly separated from operational records.
-- The bundled generator uses approximate names, dates, geography, and statistical relationships. Do not interpret generated observations or generated model predictions as official findings.
+The migration initializes the private `education-documents` bucket with a 10 MB file limit and the existing PDF, image, spreadsheet, CSV, and Word MIME types. Storage object paths must remain `schools/{school_id}/{filename}` so RLS scope checks can identify the institution.
 
-## Localization
+## Checks
 
-English is the default locale. Translation dictionaries live in `messages/en.json` and `messages/om.json`. Locale routing is configured in `src/i18n/routing.ts`; localized pages are under `src/app/[locale]/`.
+```bash
+npm run lint
+npm run build
+python3 -m py_compile ml/notebooks/*.py
+```
 
-## Further development
+## Security and Privacy
 
-Feature-specific server queries and actions are grouped under `src/features/<feature>/`. Shared route layouts, navigation, providers, Supabase clients, types, and data-mode configuration live under `src/`. When adding a feature that reads demo/operational records, preserve the `data_mode` separation and role-aware access patterns used by the existing feature code.
+Never commit `.env.local`, service-role keys, database dumps, personal records, or real student/teacher data. Use placeholder identities and synthetic records for public deployments. Review Supabase RLS after adding tables or functions. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Known Limitations
+
+- The baseline migration reconstructs the application contract; it cannot prove the original hosted Supabase policies or historical data.
+- The analytics/settings pages may contain placeholder or incomplete behavior.
+- The existing lint suite has legacy type and hook issues that should be reduced before release hardening.
+- Local Supabase and external credentials are required to execute database and Storage integration tests.

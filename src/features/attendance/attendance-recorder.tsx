@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useActionState, useEffect, useTransition } from 'react'
+import { useState, useActionState, useEffect } from 'react'
 import { usePWA } from '@/hooks/use-pwa'
 import { submitAttendanceAction, type SubmitAttendanceState } from '@/features/attendance/actions'
 import type { AttendanceStudent } from '@/features/attendance/queries'
@@ -14,7 +14,6 @@ interface AttendanceRecorderProps {
   event_date: string
   students: AttendanceStudent[]
   existing: Record<string, { status: string; notes: string | null }>
-  locale: string
 }
 
 const STATUS_CONFIG: Record<AttendanceStatus, { label: string; short: string; color: string; bg: string; border: string }> = {
@@ -27,7 +26,7 @@ const STATUS_CONFIG: Record<AttendanceStatus, { label: string; short: string; co
 const initialState: SubmitAttendanceState = { error: null, success: false, submitted_count: 0 }
 
 export function AttendanceRecorder({
-  school_id, school_name, grade_level, event_date, students, existing, locale
+  school_id, school_name, grade_level, event_date, students, existing
 }: AttendanceRecorderProps) {
   const { isOnline, queueCount, queueAttendance, syncNow, isSyncing, registerSW } = usePWA()
 
@@ -40,7 +39,6 @@ export function AttendanceRecorder({
   })
 
   const [state, formAction, isPending] = useActionState(submitAttendanceAction, initialState)
-  const [isPendingTransition, startTransition] = useTransition()
 
   useEffect(() => {
     registerSW()
@@ -191,7 +189,6 @@ export function AttendanceRecorder({
         <div className="divide-y divide-white/5">
           {students.map((student, idx) => {
             const currentStatus = attendance[student.id] ?? 'present'
-            const cfg = STATUS_CONFIG[currentStatus]!
             return (
               <div key={student.id} className="flex items-center gap-4 px-5 py-3 hover:bg-white/[0.02] transition-colors">
                 {/* Index */}
@@ -263,7 +260,7 @@ export function AttendanceRecorder({
         <input type="hidden" name="school_id" value={school_id} />
         <input type="hidden" name="grade_level" value={grade_level} />
         <input type="hidden" name="event_date" value={event_date} />
-        <input type="hidden" name="locale" value={locale} />
+
         <input type="hidden" name="records" value={recordsJson} />
 
         <div className="flex items-center gap-3">

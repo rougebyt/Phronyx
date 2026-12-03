@@ -2,12 +2,11 @@ import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
 import type { School, SchoolType, OperationalStatus } from '@/types'
 
-export interface SchoolWithZone extends School {
-  administrative_zones: {
+export interface SchoolWithUnit extends School {
+  organizational_units: {
     id: string
     name: string
-    parent_zone_id: string | null
-    zone_level: string
+    parent_unit_id: string | null
   } | null
 }
 
@@ -15,7 +14,7 @@ export interface SchoolsFilter {
   search?: string
   school_type?: string
   operational_status?: string
-  zone_id?: string
+  unit_id?: string
   page?: number
   page_size?: number
 }
@@ -33,8 +32,8 @@ export async function getSchools(filter: SchoolsFilter = {}) {
     .from('schools')
     .select(`
       *,
-      administrative_zones (
-        id, name, parent_zone_id, zone_level
+      organizational_units (
+        id, name, parent_unit_id
       )
     `, { count: 'exact' })
     .eq('data_mode', DATA_MODE)
@@ -58,7 +57,7 @@ export async function getSchools(filter: SchoolsFilter = {}) {
   if (error) throw new Error(error.message)
 
   return {
-    data: (data ?? []) as SchoolWithZone[],
+    data: (data ?? []) as SchoolWithUnit[],
     count: count ?? 0,
     page,
     page_size,
@@ -72,8 +71,8 @@ export async function getSchoolById(id: string) {
     .from('schools')
     .select(`
       *,
-      administrative_zones (
-        id, name, parent_zone_id, zone_level
+      organizational_units (
+        id, name, parent_unit_id
       )
     `)
     .eq('id', id)
@@ -81,7 +80,7 @@ export async function getSchoolById(id: string) {
     .single()
 
   if (error) throw new Error(error.message)
-  return data as SchoolWithZone
+  return data as SchoolWithUnit
 }
 
 export async function getSchoolStats(id: string) {

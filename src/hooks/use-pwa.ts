@@ -18,7 +18,7 @@ export interface PWAState {
   syncNow: () => Promise<void>
 }
 
-const DB_NAME = 'oeb-offline-queue'
+const DB_NAME = 'education-offline-queue'
 const STORE_NAME = 'attendance-queue'
 
 async function openDB(): Promise<IDBDatabase> {
@@ -36,42 +36,16 @@ async function openDB(): Promise<IDBDatabase> {
 }
 
 export function usePWA(): PWAState {
-  const [isInstalled, setIsInstalled] = useState(false)
-  const [isOnline, setIsOnline] = useState(true)
+  const [isInstalled] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true)
+  )
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  )
   const [queueCount, setQueueCount] = useState(0)
   const [isSyncing, setIsSyncing] = useState(false)
-
-  useEffect(() => {
-    setIsOnline(navigator.onLine)
-
-    const handleOnline = () => {
-      setIsOnline(true)
-      // Trigger background sync when coming back online
-      if ('serviceWorker' in navigator && 'SyncManager' in window) {
-        navigator.serviceWorker.ready.then((reg) => {
-          reg.sync.register('attendance-sync').catch(() => {})
-        })
-      }
-    }
-    const handleOffline = () => setIsOnline(false)
-
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-
-    // Check if running as PWA
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true
-    setIsInstalled(isStandalone)
-
-    // Get initial queue count
-    refreshQueueCount()
-
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
 
   const refreshQueueCount = useCallback(async () => {
     try {
@@ -84,15 +58,43 @@ export function usePWA(): PWAState {
     }
   }, [])
 
+  useEffect(() => {
+
+    const handleOnline = () => {
+      setIsOnline(true)
+      // Trigger background sync when coming back online
+      if ('serviceWorker' in navigator && 'SyncManager' in window) {
+        navigator.serviceWorker.ready.then((registration) => {
+          const syncRegistration = registration as ServiceWorkerRegistration & {
+            sync: { register: (tag: string) => Promise<void> }
+          }
+          syncRegistration.sync.register('attendance-sync').catch(() => {})
+        })
+      }
+    }
+    const handleOffline = () => setIsOnline(false)
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+
+    // Get initial queue count
+    refreshQueueCount()
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [refreshQueueCount])
+
   const registerSW = useCallback(() => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js')
         .then((reg) => {
-          console.log('[OEB] Service worker registered', reg.scope)
+          console.log('[App] Service worker registered', reg.scope)
         })
         .catch((err) => {
-          console.error('[OEB] Service worker registration failed', err)
+          console.error('[App] Service worker registration failed', err)
         })
     }
   }, [])
@@ -113,7 +115,7 @@ export function usePWA(): PWAState {
         })
         await refreshQueueCount()
       } catch (err) {
-        console.error('[OEB] Failed to queue attendance', err)
+        console.error('[App] Failed to queue attendance', err)
         throw err
       }
     },
@@ -127,12 +129,15 @@ export function usePWA(): PWAState {
     try {
       if ('serviceWorker' in navigator && 'SyncManager' in window) {
         const reg = await navigator.serviceWorker.ready
-        await reg.sync.register('attendance-sync')
+        const syncRegistration = reg as ServiceWorkerRegistration & {
+          sync: { register: (tag: string) => Promise<void> }
+        }
+        await syncRegistration.sync.register('attendance-sync')
       }
       // Wait a moment then refresh count
       setTimeout(refreshQueueCount, 2000)
     } catch (err) {
-      console.error('[OEB] Sync failed', err)
+      console.error('[App] Sync failed', err)
     } finally {
       setIsSyncing(false)
     }

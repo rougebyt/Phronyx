@@ -56,7 +56,7 @@ export async function uploadDocumentAction(
 
   if (error) return { error: `Upload failed: ${error.message}`, success: false }
 
-  revalidatePath('/[locale]/(app)/documents', 'page')
+  revalidatePath('/documents', 'page')
 
   return { error: null, success: true, filename: sanitized }
 }
@@ -66,5 +66,5 @@ export async function deleteDocumentAction(school_id: string, filename: string):
   await supabase.storage
     .from(DOCUMENT_BUCKET)
     .remove([`schools/${school_id}/${filename}`])
-  revalidatePath('/[locale]/(app)/documents', 'page')
+  revalidatePath('/documents', 'page')
 }

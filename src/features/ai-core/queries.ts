@@ -30,6 +30,40 @@ export interface AiRecommendationRow {
   entity_name?: string
 }
 
+interface AiSummaryRow {
+  entity_type: 'student' | 'school' | 'zone' | 'teacher'
+  score: number
+  status: string
+  model_id: string
+  model_registry: { model_name: string } | null
+}
+
+interface EnrichedRecommendation {
+  id: string
+  model_id: string
+  entity_type: 'student' | 'school' | 'zone' | 'teacher'
+  entity_id: string
+  score: number
+  confidence: number
+  shap_drivers: ShapDriver[]
+  generated_at: string
+  data_mode: string
+  status: string
+  confidence_band_low: number | null
+  confidence_band_high: number | null
+  data_sufficiency_note: string | null
+  completeness_at_inference: number | null
+  expires_at: string | null
+  entity_name?: string
+  entity_meta?: {
+    grade_level?: number
+    gender?: string
+    school_type?: string
+  } | null
+  model_name?: string
+  model_version?: string
+}
+
 export interface AiInsightsSummary {
   total_pending: number
   high_risk_students: number
@@ -57,17 +91,18 @@ export async function getAiInsightsSummary(): Promise<AiInsightsSummary> {
     }
   }
 
-  const dropout     = data.filter((r: any) => r.model_registry?.model_name === 'dropout_indicator')
-  const equity      = data.filter((r: any) => r.model_registry?.model_name === 'equity_gap_analyzer')
-  const resource    = data.filter((r: any) => r.model_registry?.model_name === 'resource_allocation')
-  const performance = data.filter((r: any) => r.model_registry?.model_name === 'school_performance')
+  const rows = data as unknown as AiSummaryRow[]
+  const dropout = rows.filter((row) => row.model_registry?.model_name === 'dropout_indicator')
+  const equity = rows.filter((row) => row.model_registry?.model_name === 'equity_gap_analyzer')
+  const resource = rows.filter((row) => row.model_registry?.model_name === 'resource_allocation')
+  const performance = rows.filter((row) => row.model_registry?.model_name === 'school_performance')
 
   return {
-    total_pending:        data.length,
-    high_risk_students:   dropout.filter((r: any) => r.score >= 60).length,
-    underserved_students: equity.filter((r: any) => r.score >= 50).length,
-    high_priority_schools: resource.filter((r: any) => r.score >= 60).length,
-    low_performing_schools: performance.filter((r: any) => r.score < 60).length,
+    total_pending: rows.length,
+    high_risk_students: dropout.filter((row) => row.score >= 60).length,
+    underserved_students: equity.filter((row) => row.score >= 50).length,
+    high_priority_schools: resource.filter((row) => row.score >= 60).length,
+    low_performing_schools: performance.filter((row) => row.score < 60).length,
   }
 }
 
@@ -95,7 +130,7 @@ export async function getRecommendationsByModel(
 
   if (!model) return { data: [], count: 0, page, page_size }
 
-  let query = supabase
+  const query = supabase
     .from('ai_recommendations')
     .select('*', { count: 'exact' })
     .eq('model_id', model.id)
@@ -109,7 +144,7 @@ export async function getRecommendationsByModel(
   if (error) throw new Error(error.message)
 
   // Enrich with entity names
-  const enriched = await enrichWithEntityNames(supabase, data ?? [], model_name)
+  const enriched = await enrichWithEntityNames(supabase, (data ?? []) as unknown as EnrichedRecommendation[])
 
   return {
     data: enriched.map((r) => ({ ...r, model_name: model.model_name, model_version: model.model_version })),
@@ -120,10 +155,9 @@ export async function getRecommendationsByModel(
 }
 
 async function enrichWithEntityNames(
-  supabase: any,
-  recommendations: any[],
-  model_name: string
-): Promise<any[]> {
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  recommendations: EnrichedRecommendation[]
+): Promise<EnrichedRecommendation[]> {
   if (recommendations.length === 0) return []
 
   const entityType = recommendations[0]?.entity_type
@@ -136,11 +170,16 @@ async function enrichWithEntityNames(
       .select('id, full_name, grade_level, gender, school_id')
       .in('id', ids)
 
-    const studentMap = Object.fromEntries((students ?? []).map((s: any) => [s.id, s]))
+    const studentMap = Object.fromEntries((students ?? []).map((student) => [student.id, student]))
     return recommendations.map((r) => ({
       ...r,
       entity_name: studentMap[r.entity_id]?.full_name ?? 'Unknown',
-      entity_meta: studentMap[r.entity_id] ?? null,
+      entity_meta: studentMap[r.entity_id]
+        ? {
+            grade_level: studentMap[r.entity_id].grade_level,
+            gender: studentMap[r.entity_id].gender,
+          }
+        : null,
     }))
   }
 
@@ -151,11 +190,13 @@ async function enrichWithEntityNames(
       .select('id, name, school_type')
       .in('id', ids)
 
-    const schoolMap = Object.fromEntries((schools ?? []).map((s: any) => [s.id, s]))
+    const schoolMap = Object.fromEntries((schools ?? []).map((school) => [school.id, school]))
     return recommendations.map((r) => ({
       ...r,
       entity_name: schoolMap[r.entity_id]?.name ?? 'Unknown',
-      entity_meta: schoolMap[r.entity_id] ?? null,
+      entity_meta: schoolMap[r.entity_id]
+        ? { school_type: schoolMap[r.entity_id].school_type }
+        : null,
     }))
   }
 

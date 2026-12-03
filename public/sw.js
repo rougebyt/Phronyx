@@ -1,8 +1,8 @@
-// OEB Platform Service Worker
+// Education Platform Service Worker
 // Handles offline attendance submission queue
 
-const CACHE_NAME = 'oeb-platform-v1'
-const OFFLINE_QUEUE_DB = 'oeb-offline-queue'
+const CACHE_NAME = 'education-platform-v1'
+const OFFLINE_QUEUE_DB = 'education-offline-queue'
 const OFFLINE_QUEUE_STORE = 'attendance-queue'
 
 // Assets to cache for offline use

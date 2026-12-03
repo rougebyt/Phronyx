@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 
-export const DOCUMENT_BUCKET = 'oeb-documents'
+export const DOCUMENT_BUCKET = 'education-documents'
 
 export interface DocumentRecord {
   id: string

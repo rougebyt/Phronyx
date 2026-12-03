@@ -59,12 +59,22 @@ export async function getBiasSnapshot() {
   const supabase = await createClient()
 
   // Get equity gap scores disaggregated by gender
-  const { data: recos } = await supabase
-    .from('ai_recommendations')
-    .select('score, entity_id, model_registry!inner(model_name)')
+  const { data: equityModels } = await supabase
+    .from('model_registry')
+    .select('id')
+    .eq('model_name', 'equity_gap_analyzer')
     .eq('data_mode', DATA_MODE)
-    .eq('model_registry.model_name' as any, 'equity_gap_analyzer')
-    .limit(2000)
+    .limit(1)
+
+  const modelId = equityModels?.[0]?.id
+  const { data: recos } = modelId
+    ? await supabase
+        .from('ai_recommendations')
+        .select('score, entity_id')
+        .eq('data_mode', DATA_MODE)
+        .eq('model_id', modelId)
+        .limit(2000)
+    : { data: null }
 
   if (!recos || recos.length === 0) {
     return { female_avg: null, male_avg: null, gap: null, total_analyzed: 0 }

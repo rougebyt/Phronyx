@@ -1,5 +1,5 @@
 """
-OEB Platform — Resource Allocation Model
+Education Platform — Resource Allocation Model
 =========================================
 Model:     Random Forest regressor
 Target:    resource_priority_score (0-100, higher = more urgent need)
@@ -50,7 +50,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "resource_priority_score"
 
 print("=" * 55)
-print("OEB Platform — Resource Allocation Training")
+print("Education Platform — Resource Allocation Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)

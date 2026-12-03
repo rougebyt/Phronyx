@@ -74,17 +74,22 @@ export async function getPendingRecommendations(page = 1, page_size = 20) {
       : { data: [] },
   ])
 
-  const studentMap = Object.fromEntries((students.data ?? []).map((s: any) => [s.id, s]))
-  const schoolMap  = Object.fromEntries((schools.data  ?? []).map((s: any) => [s.id, s]))
+  const studentMap = Object.fromEntries((students.data ?? []).map((student) => [student.id, student]))
+  const schoolMap = Object.fromEntries((schools.data ?? []).map((school) => [school.id, school]))
 
-  const enriched = (data ?? []).map((r: any) => ({
+  const enriched = (data ?? []).map((recommendation) => {
+    const r = recommendation as typeof recommendation & {
+      model_registry?: { model_name?: string } | null
+    }
+    return {
     ...r,
     model_name:   r.model_registry?.model_name,
     entity_name:  r.entity_type === 'student'
       ? (studentMap[r.entity_id]?.full_name ?? '—')
       : (schoolMap[r.entity_id]?.name ?? '—'),
     entity_grade: studentMap[r.entity_id]?.grade_level ?? null,
-  }))
+    }
+  })
 
   return { data: enriched, count: count ?? 0, page, page_size }
 }
@@ -112,13 +117,25 @@ export async function getAuditLog(page = 1, page_size = 20) {
   // Enrich entity names
   const rows = data ?? []
   const studentIds = rows
-    .filter((r: any) => r.ai_recommendations?.entity_type === 'student')
-    .map((r: any) => r.ai_recommendations?.entity_id)
+    .filter((row) => {
+      const recommendation = row.ai_recommendations as { entity_type?: string; entity_id?: string } | null
+      return recommendation?.entity_type === 'student'
+    })
+    .map((row) => {
+      const recommendation = row.ai_recommendations as { entity_type?: string; entity_id?: string } | null
+      return recommendation?.entity_id
+    })
     .filter(Boolean)
 
   const schoolIds = rows
-    .filter((r: any) => r.ai_recommendations?.entity_type === 'school')
-    .map((r: any) => r.ai_recommendations?.entity_id)
+    .filter((row) => {
+      const recommendation = row.ai_recommendations as { entity_type?: string; entity_id?: string } | null
+      return recommendation?.entity_type === 'school'
+    })
+    .map((row) => {
+      const recommendation = row.ai_recommendations as { entity_type?: string; entity_id?: string } | null
+      return recommendation?.entity_id
+    })
     .filter(Boolean)
 
   const [students, schools] = await Promise.all([
@@ -130,10 +147,10 @@ export async function getAuditLog(page = 1, page_size = 20) {
       : { data: [] },
   ])
 
-  const studentMap = Object.fromEntries((students.data ?? []).map((s: any) => [s.id, s.full_name]))
-  const schoolMap  = Object.fromEntries((schools.data  ?? []).map((s: any) => [s.id, s.name]))
+  const studentMap = Object.fromEntries((students.data ?? []).map((student) => [student.id, student.full_name]))
+  const schoolMap = Object.fromEntries((schools.data ?? []).map((school) => [school.id, school.name]))
 
-  const enriched = rows.map((r: any) => ({
+  const enriched = rows.map((r) => ({
     ...r,
     decider_name:  r.user_profiles?.full_name ?? '—',
     decider_role:  r.user_profiles?.role ?? '—',

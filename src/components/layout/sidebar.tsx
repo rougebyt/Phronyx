@@ -40,13 +40,13 @@ const icons: Record<string, React.ReactNode> = {
   logout:          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>,
 }
 
-export function Sidebar({ locale }: { locale: string }) {
+export function Sidebar() {
   const pathname = usePathname()
   const { data: profile } = useUserProfile()
   const navItems = getVisibleNavItems(profile?.role)
 
   function isActive(href: string): boolean {
-    const full = `/${locale}${href}`
+    const full = href
     if (href === '/dashboard') return pathname === full
     return pathname.startsWith(full)
   }
@@ -60,8 +60,8 @@ export function Sidebar({ locale }: { locale: string }) {
           </svg>
         </div>
         <div>
-          <p className="text-white text-sm font-semibold leading-none">OEB Platform</p>
-          <p className="text-slate-500 text-[10px] mt-0.5 leading-none">Oromia Education Bureau</p>
+          <p className="text-white text-sm font-semibold leading-none">Education Intelligence</p>
+          <p className="text-slate-500 text-[10px] mt-0.5 leading-none">Data and decision support</p>
         </div>
       </div>
 
@@ -78,7 +78,7 @@ export function Sidebar({ locale }: { locale: string }) {
         {navItems.map((item) => {
           const active = isActive(item.href)
           return (
-            <Link key={item.key} href={`/${locale}${item.href}`}
+            <Link key={item.key} href={item.href}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150 group ${
                 active
                   ? 'bg-blue-600/15 text-blue-400 border border-blue-500/20'
@@ -109,7 +109,7 @@ export function Sidebar({ locale }: { locale: string }) {
                 <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[profile.role]}</p>
               </div>
             </div>
-            <form action={signOutAction.bind(null, locale)}>
+            <form action={signOutAction}>
               <button type="submit" className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/5 transition-all duration-150 text-sm">
                 {icons.logout}
                 <span>Sign out</span>

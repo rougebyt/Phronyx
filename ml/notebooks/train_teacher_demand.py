@@ -1,5 +1,5 @@
 """
-OEB Platform — Teacher Demand Forecast Model
+Education Platform — Teacher Demand Forecast Model
 Fixed: clamp accuracy to [0,1], augment small dataset,
        fix shortage score calculation for realistic distribution
 """
@@ -43,7 +43,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "teacher_shortage_score"
 
 print("=" * 55)
-print("OEB Platform — Teacher Demand Forecast Training")
+print("Education Platform — Teacher Demand Forecast Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)
@@ -70,7 +70,7 @@ df["total_teachers"]        = df["total_teachers"].fillna(5)
 df["qualified_teachers"]    = df["qualified_teachers"].fillna(2)
 
 # Shortage score based on student/teacher ratio
-# Ideal ratio = 40 students per teacher (Ethiopian MoE standard)
+# Example configurable planning ratio; organizations should replace this with their own standard
 IDEAL_RATIO = 40.0
 raw_shortage = ((df["student_teacher_ratio"] - IDEAL_RATIO) / IDEAL_RATIO) * 100
 df[TARGET_COLUMN] = np.clip(raw_shortage, 0, 100)

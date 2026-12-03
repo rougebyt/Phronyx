@@ -16,7 +16,7 @@ const SubmitAttendanceSchema = z.object({
   grade_level: z.number().int().min(1).max(12),
   event_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   records: z.array(AttendanceRecordSchema).min(1),
-  locale: z.string().default('en'),
+
 })
 
 export type SubmitAttendanceState = {
@@ -33,7 +33,7 @@ export async function submitAttendanceAction(
     school_id: formData.get('school_id'),
     grade_level: parseInt(formData.get('grade_level') as string),
     event_date: formData.get('event_date'),
-    locale: formData.get('locale') ?? 'en',
+
     records: JSON.parse(formData.get('records') as string ?? '[]'),
   }
 
@@ -54,7 +54,7 @@ export async function submitAttendanceAction(
     return { error: 'Unauthorized', success: false, submitted_count: 0 }
   }
 
-  const { school_id, grade_level, event_date, records } = parsed.data
+  const { school_id, event_date, records } = parsed.data
 
   // Upsert — if attendance already recorded for this student+date, update it
   const rows = records.map((r) => ({
@@ -83,7 +83,7 @@ export async function submitAttendanceAction(
     }
   }
 
-  revalidatePath(`/[locale]/(app)/attendance`, 'page')
+  revalidatePath('/(app)/attendance', 'page')
 
   return {
     error: null,
