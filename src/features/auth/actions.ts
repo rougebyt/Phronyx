@@ -41,7 +41,7 @@ export async function signInAction(
   })
 
   if (error) {
-    // Normalize Supabase error messages — don't expose internals
+    // Normalize Supabase error messages - don't expose internals
     const message =
       error.message === 'Invalid login credentials'
         ? 'Incorrect email or password.'
@@ -50,6 +50,17 @@ export async function signInAction(
   }
 
   revalidatePath('/', 'layout')
+
+  const { data: { user: signedInUser } } = await supabase.auth.getUser()
+  const { data: profile } = signedInUser
+    ? await supabase
+        .from('user_profiles')
+        .select('must_change_credentials')
+        .eq('id', signedInUser.id)
+        .maybeSingle()
+    : { data: null }
+
+  if (profile?.must_change_credentials) redirect('/setup')
   redirect('/schools')
 }
 
@@ -62,6 +73,72 @@ export async function signOutAction(): Promise<void> {
 }
 
 // ── Get Current User Profile ──────────────────────────────────
+export type SetupActionState = {
+  error: string | null
+  success: boolean
+}
+
+const SetupSchema = z.object({
+  full_name: z.string().trim().min(2, 'Enter your full name'),
+  email: z.string().email('Enter a valid email address'),
+  password: z.string().min(12, 'Password must be at least 12 characters'),
+  confirm_password: z.string(),
+}).refine((value) => value.password === value.confirm_password, {
+  message: 'Passwords do not match',
+  path: ['confirm_password'],
+})
+
+export async function completeFirstAdminSetup(
+  _prev: SetupActionState,
+  formData: FormData
+): Promise<SetupActionState> {
+  const parsed = SetupSchema.safeParse({
+    full_name: formData.get('full_name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+    confirm_password: formData.get('confirm_password'),
+  })
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'Invalid setup details', success: false }
+  }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'You must sign in again.', success: false }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('user_profiles')
+    .select('role, must_change_credentials')
+    .eq('id', user.id)
+    .maybeSingle()
+
+  if (profileError || !profile?.must_change_credentials || profile.role !== 'super_admin') {
+    return { error: 'First-administrator setup is not available for this account.', success: false }
+  }
+
+  const { error: authError } = await supabase.auth.updateUser({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    data: { full_name: parsed.data.full_name },
+  })
+
+  if (authError) {
+    return { error: 'Could not update credentials. Use a stronger password and try again.', success: false }
+  }
+
+  const { error: rpcError } = await supabase.rpc('complete_admin_bootstrap', {
+    p_full_name: parsed.data.full_name,
+  })
+
+  if (rpcError) {
+    return { error: 'Credentials changed, but the setup profile could not be finalized.', success: false }
+  }
+
+  revalidatePath('/', 'layout')
+  redirect('/dashboard')
+}
+
 export async function getCurrentUserProfile() {
   const supabase = await createClient()
 

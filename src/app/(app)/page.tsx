@@ -170,12 +170,12 @@ export default async function DashboardPage() {
           <h3 className="text-white font-semibold text-sm mb-4">Platform Phases</h3>
           <div className="space-y-3">
             {[
-              { label: 'Phase 0 — Foundation & Data Architecture', done: true },
-              { label: 'Phase 1 — Auth & Hierarchy', done: true },
-              { label: 'Phase 2 — Core Operational Modules', done: true, active: true },
-              { label: 'Phase 3 — Realtime & Offline Collection', done: true },
-              { label: 'Phase 4 — AI Intelligence Core', done: true },
-              { label: 'Phase 4.5 — Governance & Simulation', done: true },
+              { label: 'Phase 0 - Foundation & Data Architecture', done: true },
+              { label: 'Phase 1 - Auth & Hierarchy', done: true },
+              { label: 'Phase 2 - Core Operational Modules', done: true, active: true },
+              { label: 'Phase 3 - Realtime & Offline Collection', done: true },
+              { label: 'Phase 4 - AI Intelligence Core', done: true },
+              { label: 'Phase 4.5 - Governance & Simulation', done: true },
             ].map((phase) => (
               <div key={phase.label} className="flex items-center gap-3">
                 <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${

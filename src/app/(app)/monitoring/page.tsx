@@ -112,7 +112,7 @@ export default async function MonitoringPage() {
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-white/5">
-                  <span>Trained on {model.training_rows?.toLocaleString() ?? '—'} rows</span>
+                  <span>Trained on {model.training_rows?.toLocaleString() ?? 'N/A'} rows</span>
                   <span>{new Date(model.training_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 </div>
               </div>
@@ -127,7 +127,7 @@ export default async function MonitoringPage() {
           <div>
             <h3 className="text-white font-semibold text-sm">Gender Equity Bias Analysis</h3>
             <p className="text-slate-500 text-xs mt-0.5">
-              From Equity Gap Analyzer — {bias.total_analyzed.toLocaleString()} students analyzed
+              From Equity Gap Analyzer - {bias.total_analyzed.toLocaleString()} students analyzed
             </p>
           </div>
           {bias.gap !== null && Math.abs(bias.gap) > 10 && (
@@ -156,7 +156,7 @@ export default async function MonitoringPage() {
                   item.color === 'blue'  ? 'text-blue-400' :
                   item.color === 'amber' ? 'text-amber-400' : 'text-slate-400'
                 }`}>
-                  {item.value !== null ? `${item.value > 0 ? '+' : ''}${item.value}` : '—'}
+                  {item.value !== null ? `${item.value > 0 ? '+' : ''}${item.value}` : 'N/A'}
                 </p>
                 <p className="text-slate-500 text-xs mt-1">{item.label}</p>
                 <p className="text-slate-700 text-[10px] mt-0.5">Avg equity risk score</p>
@@ -192,7 +192,7 @@ export default async function MonitoringPage() {
               <div key={log.id} className="px-6 py-3 flex items-center justify-between gap-4">
                 <div>
                   <p className="text-slate-300 text-sm">
-                    {MODEL_LABELS[(log.model_registry as { model_name?: string } | null)?.model_name ?? ''] ?? '—'}
+                    {MODEL_LABELS[(log.model_registry as { model_name?: string } | null)?.model_name ?? ''] ?? 'N/A'}
                     <span className="text-slate-600 mx-2">·</span>
                     {log.feature_name}
                   </p>

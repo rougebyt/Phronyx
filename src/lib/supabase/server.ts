@@ -17,7 +17,7 @@ export async function createClient() {
               cookieStore.set(name, value, options)
             )
           } catch {
-            // setAll called from a Server Component — cookies will be
+            // setAll called from a Server Component - cookies will be
             // set by middleware before the response is sent
           }
         },

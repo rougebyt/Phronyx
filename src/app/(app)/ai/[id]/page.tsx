@@ -143,7 +143,7 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
               <p className="text-slate-300 text-sm font-medium">{modelInfo.title}</p>
               {reco.confidence_band_low != null && reco.confidence_band_high != null && (
                 <p className="text-slate-600 text-xs">
-                  Range: {reco.confidence_band_low.toFixed(0)}–{reco.confidence_band_high.toFixed(0)}
+                  Range: {reco.confidence_band_low.toFixed(0)}-{reco.confidence_band_high.toFixed(0)}
                 </p>
               )}
               <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${

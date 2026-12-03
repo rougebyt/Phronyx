@@ -42,7 +42,7 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
           Governance
         </h2>
         <p className="text-slate-500 text-sm mt-1">
-          Human oversight of AI recommendations — all decisions are permanently audited
+          Human oversight of AI recommendations - all decisions are permanently audited
         </p>
       </div>
 

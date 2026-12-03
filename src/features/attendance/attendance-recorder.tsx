@@ -98,7 +98,7 @@ export function AttendanceRecorder({
         <div className="flex items-center gap-2">
           <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
           <span className={`text-xs font-medium ${isOnline ? 'text-emerald-400' : 'text-amber-400'}`}>
-            {isOnline ? 'Online — changes save immediately' : 'Offline — changes will sync when connected'}
+            {isOnline ? 'Online - changes save immediately' : 'Offline - changes will sync when connected'}
           </span>
         </div>
         {queueCount > 0 && (
@@ -245,7 +245,7 @@ export function AttendanceRecorder({
             <path d="M20 6L9 17l-5-5"/>
           </svg>
           <p className="text-emerald-400 text-sm">
-            Attendance saved — {state.submitted_count} students recorded.
+            Attendance saved - {state.submitted_count} students recorded.
           </p>
         </div>
       )}

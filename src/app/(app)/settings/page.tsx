@@ -18,9 +18,9 @@ export default async function SettingsPage() {
       <section className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
         <h3 className="text-white font-semibold text-sm">Account</h3>
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-          <div><dt className="text-slate-600 text-xs">Name</dt><dd className="text-slate-200 text-sm mt-1">{profile?.full_name ?? '—'}</dd></div>
-          <div><dt className="text-slate-600 text-xs">Email</dt><dd className="text-slate-200 text-sm mt-1">{user?.email ?? '—'}</dd></div>
-          <div><dt className="text-slate-600 text-xs">Role</dt><dd className="text-slate-200 text-sm mt-1 capitalize">{profile?.role?.replace('_', ' ') ?? '—'}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Name</dt><dd className="text-slate-200 text-sm mt-1">{profile?.full_name ?? 'N/A'}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Email</dt><dd className="text-slate-200 text-sm mt-1">{user?.email ?? 'N/A'}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Role</dt><dd className="text-slate-200 text-sm mt-1 capitalize">{profile?.role?.replace('_', ' ') ?? 'N/A'}</dd></div>
           <div><dt className="text-slate-600 text-xs">Status</dt><dd className="text-slate-200 text-sm mt-1">{profile?.is_active ? 'Active' : 'Inactive'}</dd></div>
         </dl>
       </section>

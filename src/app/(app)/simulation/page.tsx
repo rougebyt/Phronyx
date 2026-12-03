@@ -27,7 +27,7 @@ export default async function SimulationPage({ searchParams }: SimulationPagePro
           Policy Simulation
         </h2>
         <p className="text-slate-500 text-sm mt-1">
-          What-if analysis — project the impact of interventions before committing resources
+          What-if analysis - project the impact of interventions before committing resources
         </p>
       </div>
 

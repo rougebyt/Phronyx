@@ -1,5 +1,5 @@
 // ============================================================
-// Education Platform — Global Type Definitions
+// Education Platform - Global Type Definitions
 // Mirrors database enums and core entity shapes exactly
 // ============================================================
 
@@ -53,6 +53,7 @@ export interface UserProfile {
   unit_id: string | null
   school_id: string | null
   is_active: boolean
+  must_change_credentials: boolean
   created_at: string
   updated_at: string
 }

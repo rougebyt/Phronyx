@@ -1,5 +1,5 @@
 """
-Education Platform — Dropout Indicator Model
+Education Platform - Dropout Indicator Model
 =======================================
 Fixed: label building now pulls ALL students (not just enrolled)
        by joining enrollment_events dropout records with student features
@@ -59,7 +59,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "dropout_risk"
 
 print("=" * 55)
-print("Education Platform — Dropout Indicator Training")
+print("Education Platform - Dropout Indicator Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)
@@ -103,7 +103,7 @@ school_df = pd.DataFrame(school_result.data)
 
 dropout_students = students_df[students_df["id"].isin(all_dropout_ids)].copy()
 
-# For dropped out students — simulate high-risk feature profile
+# For dropped out students - simulate high-risk feature profile
 # (they dropped out because of bad attendance/performance)
 rng = np.random.default_rng(42)
 n_dropout = len(dropout_students)
@@ -127,7 +127,7 @@ dropout_features = pd.DataFrame({
     "score_trend":              rng.uniform(-20.0, 5.0, n_dropout),
     "failing_subjects_count":   rng.integers(1, 5, n_dropout).astype(float),
     "exam_absence_rate":        rng.uniform(0.1, 0.6, n_dropout),
-    # School context — pull from school aggregates or use defaults
+    # School context - pull from school aggregates or use defaults
     "student_teacher_ratio":    rng.uniform(35, 80, n_dropout),
     "school_attendance_rate_30d": rng.uniform(0.5, 0.80, n_dropout),
     "textbook_stock_estimate":  rng.uniform(0, 100, n_dropout),
@@ -261,7 +261,7 @@ meta_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}_met
 with open(meta_path, "w") as f:
     json.dump(meta, f, indent=2)
 
-# Register — clamp accuracy to [0, 1] for DB constraint
+# Register - clamp accuracy to [0, 1] for DB constraint
 sb.table("model_registry").delete().eq("model_name", MODEL_NAME).eq("model_version", MODEL_VERSION).execute()
 sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).execute()
 sb.table("model_registry").insert({

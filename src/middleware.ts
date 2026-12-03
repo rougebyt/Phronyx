@@ -44,8 +44,24 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(signInUrl)
   }
 
-  if (user && isPublicRoute(pathname)) {
-    return NextResponse.redirect(new URL('/dashboard', request.url))
+  if (user) {
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('must_change_credentials')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (profile?.must_change_credentials && pathname !== '/setup') {
+      return NextResponse.redirect(new URL('/setup', request.url))
+    }
+
+    if (!profile?.must_change_credentials && pathname === '/setup') {
+      return NextResponse.redirect(new URL('/dashboard', request.url))
+    }
+
+    if (isPublicRoute(pathname)) {
+      return NextResponse.redirect(new URL('/dashboard', request.url))
+    }
   }
 
   return supabaseResponse

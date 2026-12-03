@@ -148,7 +148,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
       {history.length > 0 && (
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-hidden">
           <div className="px-6 py-4 border-b border-white/5">
-            <h3 className="text-white font-semibold text-sm">Recent Attendance — {selectedSchool?.name}</h3>
+            <h3 className="text-white font-semibold text-sm">Recent Attendance - {selectedSchool?.name}</h3>
             <p className="text-slate-500 text-xs mt-0.5">Last 14 days</p>
           </div>
           <div className="divide-y divide-white/5">

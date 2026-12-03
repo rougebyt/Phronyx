@@ -143,11 +143,11 @@ export default async function SchoolInventoryPage({ params }: SchoolInventoryPag
                     </td>
                     <td className="px-5 py-3">
                       <span className="text-slate-500 text-sm capitalize">
-                        {event.source?.replace(/_/g, ' ') ?? '—'}
+                        {event.source?.replace(/_/g, ' ') ?? 'N/A'}
                       </span>
                     </td>
                     <td className="px-5 py-3">
-                      <span className="text-slate-600 text-sm">{event.notes ?? '—'}</span>
+                      <span className="text-slate-600 text-sm">{event.notes ?? 'N/A'}</span>
                     </td>
                   </tr>
                 ))}

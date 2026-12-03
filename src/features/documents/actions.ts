@@ -35,7 +35,7 @@ export async function uploadDocumentAction(
 
   if (!school_id) return { error: 'School ID required', success: false }
   if (!file || file.size === 0) return { error: 'No file selected', success: false }
-  if (file.size > MAX_FILE_SIZE) return { error: 'File too large — maximum 10MB', success: false }
+  if (file.size > MAX_FILE_SIZE) return { error: 'File too large - maximum 10MB', success: false }
   if (!ALLOWED_TYPES.includes(file.type)) {
     return { error: 'File type not allowed. Accepted: PDF, images, Excel, Word, CSV', success: false }
   }

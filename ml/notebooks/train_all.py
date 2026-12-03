@@ -1,5 +1,5 @@
 """
-Education Platform — Train All Models
+Education Platform - Train All Models
 ================================
 Runs all 5 model training notebooks in sequence.
 
@@ -41,7 +41,7 @@ skip_scripts = {SKIP_FLAGS[a] for a in args if a in SKIP_FLAGS}
 notebooks_dir = Path(__file__).parent
 
 print("=" * 55)
-print("Education Platform — Full Model Training Suite")
+print("Education Platform - Full Model Training Suite")
 print("=" * 55)
 
 results = []

@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Do not publish a vulnerability before maintainers have a chance to address it. Report vulnerabilities privately to [moi.drj@gmail.com](mailto:moi.drj@gmail.com). Include affected components, reproduction steps, impact, and suggested remediation when available.
+Do not publish a vulnerability before maintainers have a chance to address it. Report vulnerabilities privately to [moi.drj@gmail.com](mailto:moibon.drj@gmail.com). Include affected components, reproduction steps, impact, and suggested remediation when available.
 
 ## Sensitive Configuration
 

@@ -1,5 +1,5 @@
 """
-Education Platform — Equity Gap Analyzer
+Education Platform - Equity Gap Analyzer
 ====================================
 Model:     XGBoost classifier + SHAP equity decomposition
 Target:    is_underserved (student-level)
@@ -54,7 +54,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "is_underserved"
 
 print("=" * 55)
-print("Education Platform — Equity Gap Analyzer Training")
+print("Education Platform - Equity Gap Analyzer Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)

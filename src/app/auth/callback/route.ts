@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/en/dashboard'
+  const next = searchParams.get('next') ?? '/dashboard'
 
   if (code) {
     const supabase = await createClient()
@@ -14,6 +14,6 @@ export async function GET(request: Request) {
     }
   }
 
-  // Auth failed — redirect to sign in with error
-  return NextResponse.redirect(`${origin}/en/sign-in?error=auth_callback_failed`)
+  // Auth failed - redirect to sign in with error
+  return NextResponse.redirect(`${origin}/sign-in?error=auth_callback_failed`)
 }

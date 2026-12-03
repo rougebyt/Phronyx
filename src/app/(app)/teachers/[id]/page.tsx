@@ -32,7 +32,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between py-3 border-b border-white/5 last:border-0">
       <span className="text-slate-500 text-sm">{label}</span>
-      <span className="text-slate-200 text-sm text-right">{value ?? '—'}</span>
+      <span className="text-slate-200 text-sm text-right">{value ?? 'N/A'}</span>
     </div>
   )
 }
@@ -142,7 +142,7 @@ export default async function TeacherDetailPage({ params }: TeacherDetailPagePro
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <span className="text-white text-sm font-medium">
-                      {(event.schools as { name?: string } | null)?.name ?? '—'}
+                      {(event.schools as { name?: string } | null)?.name ?? 'N/A'}
                     </span>
                     <Badge label={ASSIGNMENT_LABELS[event.assignment_type] ?? event.assignment_type} variant="slate" />
                   </div>

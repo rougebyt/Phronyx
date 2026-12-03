@@ -140,7 +140,7 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
                           <p className="text-slate-300 text-sm hover:text-blue-400 transition-colors">{student.schools.name}</p>
                         </Link>
                       ) : (
-                        <span className="text-slate-600 text-sm">—</span>
+                        <span className="text-slate-600 text-sm">-</span>
                       )}
                     </td>
                     <td className="px-5 py-4">
@@ -148,7 +148,7 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
                     </td>
                     <td className="px-5 py-4">
                       <span className="text-slate-400 text-sm capitalize">
-                        {student.gender !== 'not_specified' ? student.gender : '—'}
+                        {student.gender !== 'not_specified' ? student.gender : 'N/A'}
                       </span>
                     </td>
                     <td className="px-5 py-4">
@@ -157,7 +157,7 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
                           {student.distance_to_school_km.toFixed(1)} km
                         </span>
                       ) : (
-                        <span className="text-slate-600 text-sm">—</span>
+                        <span className="text-slate-600 text-sm">-</span>
                       )}
                     </td>
                     <td className="px-5 py-4">

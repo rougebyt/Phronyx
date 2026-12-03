@@ -20,7 +20,7 @@ export function Pagination({ page, page_size, total, baseUrl, searchParams = {} 
   return (
     <div className="flex items-center justify-between mt-4">
       <p className="text-slate-500 text-xs">
-        Showing {Math.min((page - 1) * page_size + 1, total)}–{Math.min(page * page_size, total)} of {total.toLocaleString()} records
+        Showing {Math.min((page - 1) * page_size + 1, total)}-{Math.min(page * page_size, total)} of {total.toLocaleString()} records
       </p>
       <div className="flex items-center gap-1">
         {page > 1 && (

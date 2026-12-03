@@ -12,7 +12,7 @@ export function DocumentUploader({ school_id }: { school_id: string }) {
   return (
     <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-4">
       <p className="text-white font-semibold text-sm">Upload Document</p>
-      <p className="text-slate-500 text-xs">Accepted: PDF, images, Excel, Word, CSV — max 10MB</p>
+      <p className="text-slate-500 text-xs">Accepted: PDF, images, Excel, Word, CSV - max 10MB</p>
 
       {state.success && (
         <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">

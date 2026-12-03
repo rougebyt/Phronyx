@@ -86,7 +86,7 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
                             ? new Date(doc.created_at).toLocaleDateString('en-GB', {
                                 day: 'numeric', month: 'short', year: 'numeric'
                               })
-                            : '—'}
+                            : 'N/A'}
                         </p>
                       </div>
                       <a

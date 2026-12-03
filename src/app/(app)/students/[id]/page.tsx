@@ -33,7 +33,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between py-3 border-b border-white/5 last:border-0">
       <span className="text-slate-500 text-sm">{label}</span>
-      <span className="text-slate-200 text-sm text-right">{value ?? '—'}</span>
+      <span className="text-slate-200 text-sm text-right">{value ?? 'N/A'}</span>
     </div>
   )
 }
@@ -131,7 +131,7 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
       {/* Attendance stats */}
       {attendance && (
         <div className="space-y-3">
-          <h3 className="text-white font-semibold text-sm">Attendance — Last 30 Days</h3>
+          <h3 className="text-white font-semibold text-sm">Attendance - Last 30 Days</h3>
 
           {/* Risk signal */}
           {(attendance.consecutive_absences >= 5 || (attendanceRate !== undefined && attendanceRate !== null && attendanceRate < 0.6)) && (
@@ -155,7 +155,7 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <StatCard
               label="Attendance Rate"
-              value={attendanceRate !== undefined && attendanceRate !== null ? `${Math.round(attendanceRate * 100)}%` : '—'}
+              value={attendanceRate !== undefined && attendanceRate !== null ? `${Math.round(attendanceRate * 100)}%` : 'N/A'}
               sub="Last 30 days"
               highlight={attendanceHighlight}
             />
@@ -180,7 +180,7 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
                 {attendance.recent_events.map((event) => (
                   <div
                     key={event.event_date}
-                    title={`${event.event_date} — ${event.status}`}
+                    title={`${event.event_date} - ${event.status}`}
                     className={`w-6 h-6 rounded flex items-center justify-center text-[10px] font-medium ${
                       event.status === 'present' ? 'bg-emerald-500/20 text-emerald-400' :
                       event.status === 'absent'  ? 'bg-red-500/20 text-red-400' :

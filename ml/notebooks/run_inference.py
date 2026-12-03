@@ -1,5 +1,5 @@
 """
-Education Platform — Inference Pipeline
+Education Platform - Inference Pipeline
 ===================================
 Loads trained model artifacts, runs predictions on feature views,
 writes results to ai_recommendations table with SHAP explanations.
@@ -74,7 +74,7 @@ def get_sufficiency_note(completeness: float, missing_features: list[str]) -> st
         parts.append("missing distance data")
     if not parts:
         parts.append(f"incomplete data ({int(completeness * 100)}% complete)")
-    return f"Low confidence — {', '.join(parts)}"
+    return f"Low confidence - {', '.join(parts)}"
 
 
 def get_shap_drivers(shap_vals: np.ndarray, feature_names: list[str], top_n: int = 5) -> list[dict]:
@@ -103,14 +103,14 @@ def load_model(sb, model_name: str):
         .execute()
 
     if not result.data:
-        print(f"      ⚠️  No active model found for '{model_name}' — skipping")
+        print(f"      ⚠️  No active model found for '{model_name}' - skipping")
         return None, None
 
     meta = result.data[0]
     artifact_path = Path(meta["artifact_path"])
 
     if not artifact_path.exists():
-        print(f"      ⚠️  Artifact not found: {artifact_path} — skipping")
+        print(f"      ⚠️  Artifact not found: {artifact_path} - skipping")
         return None, None
 
     model = joblib.load(artifact_path)
@@ -136,7 +136,7 @@ def run_dropout_inference(sb, dry_run: bool = False):
     print(f"      Students to score: {len(df)}")
 
     if len(df) == 0:
-        print("      No features available — skipping")
+        print("      No features available - skipping")
         return 0
 
     # Engineer features
@@ -459,7 +459,7 @@ def main():
     args = parser.parse_args()
 
     print("=" * 55)
-    print("Education Platform — Inference Pipeline")
+    print("Education Platform - Inference Pipeline")
     print(f"Mode: {'DRY RUN' if args.dry_run else 'LIVE'} | Data: {DATA_MODE.upper()}")
     print("=" * 55)
 
@@ -486,7 +486,7 @@ def main():
     print(f"✅ Inference complete. Total recommendations: {total}")
     if not args.dry_run:
         print(f"   All written to ai_recommendations table.")
-        print(f"   Status: pending_review — awaiting human decision.")
+        print(f"   Status: pending_review - awaiting human decision.")
 
 
 if __name__ == "__main__":

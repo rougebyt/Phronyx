@@ -64,7 +64,7 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
                 "parent_unit_id": None,
                 "level_id": level["id"],
                 "name": f"{level['label']} 1",
-                "code": f"DEMO-{level['name'].upper().replace(' ', '-')}-1",
+                "code": f"DEMO-{level['name'].upper().replace(' ', 'N/A')}-1",
             }).execute().data[0]["id"]]
             continue
         next_roots = []
@@ -75,7 +75,7 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
                     "parent_unit_id": parent_id,
                     "level_id": level["id"],
                     "name": f"{level['label']} {len(next_roots) + 1:02d}",
-                    "code": f"DEMO-{level['name'].upper().replace(' ', '-')}-{len(next_roots) + 1:02d}",
+                    "code": f"DEMO-{level['name'].upper().replace(' ', 'N/A')}-{len(next_roots) + 1:02d}",
                 }).execute().data[0]
                 next_roots.append(unit["id"])
         roots = next_roots

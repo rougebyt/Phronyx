@@ -130,7 +130,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
                           <div>
                             <p className="text-white text-sm font-medium group-hover:text-blue-400 transition-colors">{teacher.full_name}</p>
                             <p className="text-slate-600 text-xs capitalize mt-0.5">
-                              {teacher.gender !== 'not_specified' ? teacher.gender : '—'}
+                              {teacher.gender !== 'not_specified' ? teacher.gender : 'N/A'}
                               {teacher.years_of_experience != null ? ` · ${teacher.years_of_experience}yr exp` : ''}
                             </p>
                           </div>
@@ -143,7 +143,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
                           <p className="text-slate-300 text-sm hover:text-blue-400 transition-colors">{teacher.schools.name}</p>
                         </Link>
                       ) : (
-                        <span className="text-slate-600 text-sm">—</span>
+                        <span className="text-slate-600 text-sm">-</span>
                       )}
                     </td>
                     <td className="px-5 py-4">

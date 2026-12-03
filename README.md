@@ -109,6 +109,32 @@ Set `NEXT_PUBLIC_DATA_MODE=demo` or `NEXT_PUBLIC_DATA_MODE=operational`.
 - Switching the application mode filters records; it does not convert or delete records.
 - Database RLS and application queries must continue to enforce mode isolation.
 
+## Forking and Customizing
+
+The public repository is a template, not a deployed organization-specific instance.
+
+When creating a fork:
+
+1. Start with demo mode and synthetic data.
+2. Replace labels, hierarchy levels, branding, and feature policies as needed.
+3. Keep real student, teacher, staff, attendance, and document data out of the public repository.
+4. Use a separate private fork or private configuration for organization-specific credentials and data.
+5. Keep the public template provider-neutral: do not commit project URLs, API keys, database dumps, or deployment credentials.
+
+For a private deployment, use Vercel environment variables and a private Supabase project. For a local fork, copy `.env.example` to `.env.local` and use the local or hosted Supabase keys described below.
+
+## Initial Administrator and Demo Setup
+
+A fresh database has no application users. After applying the migrations:
+
+1. Run `python3 ml/notebooks/bootstrap_admin.py` to create one temporary super-administrator.
+2. Sign in with the printed credentials.
+3. `/setup` requires a new name, email, and password before normal application routes become available.
+4. Run the synthetic data generator.
+5. Create additional accounts only through an authorized administrator workflow.
+
+The bootstrap command refuses to create a second super-administrator, and public signup is intentionally disabled.
+
 ## Synthetic Data
 
 Edit `ml/hierarchy.example.json`, which defines organization and hierarchy labels. Run:
@@ -146,6 +172,18 @@ Model artifacts are synthetic or proxy demos unless explicitly replaced with ver
 
 The migration initializes the private `education-documents` bucket with a 10 MB file limit and the existing PDF, image, spreadsheet, CSV, and Word MIME types. Storage object paths must remain `schools/{school_id}/{filename}` so RLS scope checks can identify the institution.
 
+## Deployment
+
+The public template can be deployed to Vercel with the following separation:
+
+- Vercel hosts the Next.js application.
+- Supabase hosts authentication, Postgres, RLS, and Storage.
+- Synthetic or trained model files can remain in `ml/artifacts/` for a repository-based demo.
+- Python training and offline inference should run locally or in CI, not in Vercel request handlers.
+- Real data and organization-specific model artifacts should stay in a private repository or private object storage.
+
+Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_DATA_MODE` in the Vercel project. `SUPABASE_SERVICE_ROLE_KEY` must never be added to browser-exposed or public environment variables.
+
 ## Checks
 
 ```bash
@@ -161,6 +199,6 @@ Never commit `.env.local`, service-role keys, database dumps, personal records, 
 ## Known Limitations
 
 - The baseline migration reconstructs the application contract; it cannot prove the original hosted Supabase policies or historical data.
-- The analytics/settings pages may contain placeholder or incomplete behavior.
-- The existing lint suite has legacy type and hook issues that should be reduced before release hardening.
-- Local Supabase and external credentials are required to execute database and Storage integration tests.
+- Analytics and Settings now provide baseline summaries, but deeper reporting remains domain-dependent.
+- Database integration and live ML workflows require Supabase credentials and external setup.
+- RLS policies and role scopes should be reviewed and tested again whenever the schema or application permissions change.

@@ -85,8 +85,8 @@ export async function getPendingRecommendations(page = 1, page_size = 20) {
     ...r,
     model_name:   r.model_registry?.model_name,
     entity_name:  r.entity_type === 'student'
-      ? (studentMap[r.entity_id]?.full_name ?? '—')
-      : (schoolMap[r.entity_id]?.name ?? '—'),
+      ? (studentMap[r.entity_id]?.full_name ?? 'N/A')
+      : (schoolMap[r.entity_id]?.name ?? 'N/A'),
     entity_grade: studentMap[r.entity_id]?.grade_level ?? null,
     }
   })
@@ -152,13 +152,13 @@ export async function getAuditLog(page = 1, page_size = 20) {
 
   const enriched = rows.map((r) => ({
     ...r,
-    decider_name:  r.user_profiles?.full_name ?? '—',
-    decider_role:  r.user_profiles?.role ?? '—',
-    model_name:    r.ai_recommendations?.model_registry?.model_name ?? '—',
-    entity_type:   r.ai_recommendations?.entity_type ?? '—',
+    decider_name:  r.user_profiles?.full_name ?? 'N/A',
+    decider_role:  r.user_profiles?.role ?? 'N/A',
+    model_name:    r.ai_recommendations?.model_registry?.model_name ?? 'N/A',
+    entity_type:   r.ai_recommendations?.entity_type ?? 'N/A',
     entity_name:   r.ai_recommendations?.entity_type === 'student'
-      ? (studentMap[r.ai_recommendations?.entity_id] ?? '—')
-      : (schoolMap[r.ai_recommendations?.entity_id] ?? '—'),
+      ? (studentMap[r.ai_recommendations?.entity_id] ?? 'N/A')
+      : (schoolMap[r.ai_recommendations?.entity_id] ?? 'N/A'),
     score:         r.ai_recommendations?.score ?? null,
   }))
 

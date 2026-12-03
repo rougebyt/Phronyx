@@ -1,7 +1,7 @@
 import type { DataMode } from '@/types'
 
 // ============================================================
-// Education Platform — Data Mode Configuration
+// Education Platform - Data Mode Configuration
 // This enforces the Demo / Operational mode invariant.
 // ============================================================
 
@@ -17,14 +17,14 @@ export const DATA_MODE_FILTER = DATA_MODE
 
 // Human-readable label for UI display
 export const DATA_MODE_LABEL: Record<DataMode, string> = {
-  demo: 'Demo Mode — Synthetic Data',
-  operational: 'Operational Mode — Live Data',
+  demo: 'Demo Mode - Synthetic Data',
+  operational: 'Operational Mode - Live Data',
 }
 
 export const AI_ADVISORY_DISCLAIMER =
   'AI provides advisory insights only. Final decisions remain with authorized human reviewers.'
 
-// Validate mode consistency — call on app startup
+// Validate mode consistency - call on app startup
 export function assertDataModeConsistency(): void {
   if (!['demo', 'operational'].includes(DATA_MODE)) {
     throw new Error(
@@ -33,7 +33,7 @@ export function assertDataModeConsistency(): void {
   }
   if (IS_OPERATIONAL_MODE) {
     console.warn(
-      'OPERATIONAL MODE ACTIVE — Queries consume live data and synthetic datasets are locked.'
+      'OPERATIONAL MODE ACTIVE - Queries consume live data and synthetic datasets are locked.'
     )
   }
 }

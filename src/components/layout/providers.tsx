@@ -17,9 +17,9 @@ export function Providers({ children }: ProvidersProps) {
             // Data in this system changes via sync/import, not real-time user edits
             // 5 min stale time is appropriate for dashboard data
             staleTime: 5 * 60 * 1000,
-            // Retry once on failure — Supabase edge can have cold starts
+            // Retry once on failure - Supabase edge can have cold starts
             retry: 1,
-            // Don't refetch on window focus — prevents noisy re-renders on dashboards
+            // Don't refetch on window focus - prevents noisy re-renders on dashboards
             refetchOnWindowFocus: false,
           },
           mutations: {

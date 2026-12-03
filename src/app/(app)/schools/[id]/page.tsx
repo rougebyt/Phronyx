@@ -21,7 +21,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between py-3 border-b border-white/5 last:border-0">
       <span className="text-slate-500 text-sm">{label}</span>
-      <span className="text-slate-200 text-sm text-right">{value ?? '—'}</span>
+      <span className="text-slate-200 text-sm text-right">{value ?? 'N/A'}</span>
     </div>
   )
 }
@@ -89,11 +89,11 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
           <StatCard label="Active Teachers" value={stats.total_teachers.toLocaleString()} />
           <StatCard
             label="Student/Teacher Ratio"
-            value={stats.student_teacher_ratio ? `${stats.student_teacher_ratio}:1` : '—'}
+            value={stats.student_teacher_ratio ? `${stats.student_teacher_ratio}:1` : 'N/A'}
           />
           <StatCard
             label="Gender Parity Index"
-            value={stats.gender_parity ? stats.gender_parity.toFixed(2) : '—'}
+            value={stats.gender_parity ? stats.gender_parity.toFixed(2) : 'N/A'}
             sub="Female/Male ratio"
           />
         </div>
@@ -181,8 +181,8 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
           <div className="flex items-center gap-6">
             <div className="flex-1">
               <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-blue-400">Male — {stats.male_students.toLocaleString()}</span>
-                <span className="text-pink-400">Female — {stats.female_students.toLocaleString()}</span>
+                <span className="text-blue-400">Male - {stats.male_students.toLocaleString()}</span>
+                <span className="text-pink-400">Female - {stats.female_students.toLocaleString()}</span>
               </div>
               <div className="h-2.5 bg-white/5 rounded-full overflow-hidden flex">
                 <div

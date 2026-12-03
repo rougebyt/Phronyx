@@ -21,7 +21,7 @@ export default function SignInPage() {
   return (
     <div className="min-h-screen bg-[#0a0f1e] flex">
 
-      {/* ── Left panel — branding ── */}
+      {/* ── Left panel - branding ── */}
       <div className="hidden lg:flex lg:w-1/2 flex-col justify-between p-14 relative overflow-hidden">
         {/* Background geometry */}
         <div className="absolute inset-0">
@@ -80,7 +80,7 @@ AI-assisted insights, analytics, policy simulation, and human-governed decision 
         </div>
       </div>
 
-      {/* ── Right panel — form ── */}
+      {/* ── Right panel - form ── */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-8">
         <div className="w-full max-w-md">
 

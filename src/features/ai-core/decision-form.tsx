@@ -68,7 +68,7 @@ export function DecisionForm({ recommendationId }: DecisionFormProps) {
           </div>
         </div>
 
-        {/* Override reason — only when overriding */}
+        {/* Override reason - only when overriding */}
         {decision === 'overridden' && (
           <div className="space-y-1.5">
             <label className="text-slate-500 text-xs font-medium uppercase tracking-wider">
@@ -83,7 +83,7 @@ export function DecisionForm({ recommendationId }: DecisionFormProps) {
           </div>
         )}
 
-        {/* Justification — always required */}
+        {/* Justification - always required */}
         <div className="space-y-1.5">
           <label className="text-slate-500 text-xs font-medium uppercase tracking-wider">
             Justification <span className="text-red-400">*</span>

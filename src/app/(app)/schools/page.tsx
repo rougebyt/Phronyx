@@ -125,7 +125,7 @@ export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
                     </td>
                     <td className="px-5 py-4">
                       <p className="text-slate-400 text-sm">
-                        {school.organizational_units?.name ?? '—'}
+                        {school.organizational_units?.name ?? 'N/A'}
                       </p>
                       {school.latitude && school.longitude && (
                         <p className="text-slate-600 text-xs mt-0.5">

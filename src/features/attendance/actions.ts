@@ -56,7 +56,7 @@ export async function submitAttendanceAction(
 
   const { school_id, event_date, records } = parsed.data
 
-  // Upsert — if attendance already recorded for this student+date, update it
+  // Upsert - if attendance already recorded for this student+date, update it
   const rows = records.map((r) => ({
     student_id: r.student_id,
     school_id,

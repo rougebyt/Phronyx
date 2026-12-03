@@ -32,7 +32,7 @@ export function ConfidenceBadge({ confidence, note, score, band_low, band_high }
         <span className="text-slate-500 text-xs">/100</span>
         {band_low != null && band_high != null && (
           <span className="text-slate-600 text-xs ml-1">
-            [{band_low.toFixed(0)}–{band_high.toFixed(0)}]
+            [{band_low.toFixed(0)}-{band_high.toFixed(0)}]
           </span>
         )}
       </div>

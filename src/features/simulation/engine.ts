@@ -1,12 +1,12 @@
 /**
- * Education Platform — Policy Simulation Engine
+ * Education Platform - Policy Simulation Engine
  *
  * Counterfactual estimation using SHAP feature weights from trained models.
- * No retraining — applies parameter deltas to current feature values
+ * No retraining - applies parameter deltas to current feature values
  * and estimates outcome change based on model feature importance.
  *
  * Methods: simplified linear approximation using SHAP weights.
- * This is transparent and explainable — every estimate shows its reasoning.
+ * This is transparent and explainable - every estimate shows its reasoning.
  */
 
 export interface SimulationInput {
@@ -172,7 +172,7 @@ export function runSimulation(
     totalResourceDelta += resourceDelta
 
     results.push({
-      intervention_type:    'Infrastructure — Electricity',
+      intervention_type:    'Infrastructure - Electricity',
       parameter_changed:    'Electricity Access',
       current_value:        'No electricity',
       projected_value:      'Connected',
@@ -193,7 +193,7 @@ export function runSimulation(
     totalResourceDelta += resourceDelta
 
     results.push({
-      intervention_type:    'Infrastructure — Water',
+      intervention_type:    'Infrastructure - Water',
       parameter_changed:    'Water Access',
       current_value:        'No water supply',
       projected_value:      'Connected',

@@ -45,7 +45,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
           <h2 className="text-2xl font-bold text-white" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
             AI Insights
           </h2>
-          <p className="text-slate-500 text-sm mt-1">Decision support insights — all advisory, human-governed</p>
+          <p className="text-slate-500 text-sm mt-1">Decision support insights - all advisory, human-governed</p>
         </div>
         <Link
           href={`/governance`}
@@ -185,7 +185,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
       {recommendations.count > 15 && (
         <div className="flex items-center justify-between">
           <p className="text-slate-500 text-xs">
-            Showing {Math.min((page - 1) * 15 + 1, recommendations.count)}–{Math.min(page * 15, recommendations.count)} of {recommendations.count.toLocaleString()}
+            Showing {Math.min((page - 1) * 15 + 1, recommendations.count)}-{Math.min(page * 15, recommendations.count)} of {recommendations.count.toLocaleString()}
           </p>
           <div className="flex gap-2">
             {page > 1 && (

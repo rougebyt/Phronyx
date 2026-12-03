@@ -1,5 +1,5 @@
 """
-Education Platform — Teacher Demand Forecast Model
+Education Platform - Teacher Demand Forecast Model
 Fixed: clamp accuracy to [0,1], augment small dataset,
        fix shortage score calculation for realistic distribution
 """
@@ -43,7 +43,7 @@ FEATURE_COLUMNS = [
 TARGET_COLUMN = "teacher_shortage_score"
 
 print("=" * 55)
-print("Education Platform — Teacher Demand Forecast Training")
+print("Education Platform - Teacher Demand Forecast Training")
 print("=" * 55)
 
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)
