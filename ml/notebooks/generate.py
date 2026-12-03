@@ -4,12 +4,14 @@ import argparse
 import json
 import os
 import random
+import time
 import uuid
 from pathlib import Path
 
 import numpy as np
 from dotenv import load_dotenv
 from faker import Faker
+import jwt
 from supabase import create_client
 
 SEED = 42
@@ -199,11 +201,27 @@ def main() -> None:
     args = parser.parse_args()
 
     url = os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
-    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    service_key = (
+        os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        or os.environ.get("SERVICE_ROLE_KEY")
+        or os.environ.get("SECRET_KEY")
+    )
     if not url or not service_key:
         raise SystemExit("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
+    if service_key in {"your-service-role-key", "sb_secret_placeholder"}:
+        raise SystemExit("Replace the placeholder SUPABASE_SERVICE_ROLE_KEY")
 
-    client = create_client(url, service_key)
+    compatible_key = service_key
+    if ("127.0.0.1" in url or "localhost" in url) and service_key.count(".") != 2:
+        jwt_secret = os.environ.get("SUPABASE_JWT_SECRET") or "super-secret-jwt-token-with-at-least-32-characters-long"
+        compatible_key = jwt.encode({
+            "role": "service_role",
+            "iss": "supabase",
+            "sub": "demo-generator",
+            "exp": int(time.time()) + 3600,
+        }, jwt_secret, algorithm="HS256")
+
+    client = create_client(url, compatible_key)
     if args.reset_demo:
         reset_demo(client)
     generate(client, args.scale, args.hierarchy_config)

@@ -2,8 +2,8 @@
   "organization": "Example Education Network",
   "organization_code": "demo-example",
   "levels": [
-    { "name": "region", "label": "Region" },
-    { "name": "district", "label": "District" },
-    { "name": "cluster", "label": "Cluster" }
+    { "name": "state", "label": "state" },
+    { "name": "county", "label": "county" },
+    { "name": "district", "label": "district" }
   ]
 }

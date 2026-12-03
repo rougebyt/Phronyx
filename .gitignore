@@ -48,3 +48,6 @@ supabase/.temp/
 /.venv/
 __pycache__/
 *.py[cod]
+
+# Locally generated ML model artifacts
+/ml/artifacts/
