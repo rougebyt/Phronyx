@@ -1,42 +1,17 @@
-import { createClient } from '@/lib/supabase/server'
-import { DATA_MODE, IS_DEMO_MODE } from '@/config/data-mode'
-
-async function getDashboardStats() {
-  const supabase = await createClient()
-
-  const [schools, teachers, students, pending] = await Promise.all([
-    supabase
-      .from('schools')
-      .select('id', { count: 'exact', head: true })
-      .eq('data_mode', DATA_MODE)
-      .eq('operational_status', 'active'),
-    supabase
-      .from('teachers')
-      .select('id', { count: 'exact', head: true })
-      .eq('data_mode', DATA_MODE)
-      .eq('is_active', true),
-    supabase
-      .from('students')
-      .select('id', { count: 'exact', head: true })
-      .eq('data_mode', DATA_MODE)
-      .eq('enrollment_status', 'enrolled'),
-    supabase
-      .from('ai_recommendations')
-      .select('id', { count: 'exact', head: true })
-      .eq('data_mode', DATA_MODE)
-      .eq('status', 'pending_review'),
-  ])
-
-  return {
-    schools: schools.count ?? 0,
-    teachers: teachers.count ?? 0,
-    students: students.count ?? 0,
-    pendingRecommendations: pending.count ?? 0,
-  }
-}
+import Link from 'next/link'
+import { IS_DEMO_MODE } from '@/config/data-mode'
+import { getDashboardOverviewData } from '@/features/dashboard/queries'
+import { DashboardCharts } from '@/features/dashboard/dashboard-charts'
 
 export default async function DashboardPage() {
-  const stats = await getDashboardStats()
+  const {
+    stats,
+    attendanceTrend,
+    riskDistribution,
+    facilities,
+    schoolSnapshots,
+    recentDecisions,
+  } = await getDashboardOverviewData()
 
   const statCards = [
     {
@@ -48,7 +23,7 @@ export default async function DashboardPage() {
         </svg>
       ),
       color: 'blue',
-      sub: 'Operational schools',
+      sub: stats.avgDataQuality !== null ? `Avg data quality ${stats.avgDataQuality}%` : 'Operational schools',
     },
     {
       label: 'Active Teachers',
@@ -72,7 +47,7 @@ export default async function DashboardPage() {
         </svg>
       ),
       color: 'emerald',
-      sub: 'Active enrollment',
+      sub: stats.avgAttendance !== null ? `30d avg attendance ${stats.avgAttendance}%` : 'Active enrollment',
     },
     {
       label: 'Pending AI Reviews',
@@ -95,8 +70,8 @@ export default async function DashboardPage() {
   }
 
   return (
-    <div className="space-y-8 max-w-7xl">
-      <div className="flex items-start justify-between">
+    <div className="space-y-6 max-w-7xl">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold text-white" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
             Overview
@@ -119,6 +94,7 @@ export default async function DashboardPage() {
         )}
       </div>
 
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {statCards.map((card) => {
           const c = colorMap[card.color] ?? colorMap['blue']!
@@ -137,61 +113,108 @@ export default async function DashboardPage() {
         })}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6">
-          <h3 className="text-white font-semibold text-sm mb-2">Data Pipeline Status</h3>
-          <p className="text-slate-600 text-xs mb-4">Live health checks are not configured; these components are not currently monitored.</p>
-          <div className="space-y-3">
-            {[
-              { label: 'Core entity contracts', status: 'not monitored' },
-              { label: 'Event stream ingestion', status: 'not monitored' },
-              { label: 'Feature view availability', status: 'not monitored' },
-              { label: 'AI model inference', status: 'not monitored' },
-              { label: 'Drift monitoring', status: 'not monitored' },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between py-1">
-                <span className="text-slate-400 text-sm">{item.label}</span>
-                <span className="text-slate-600 text-xs">{item.status}</span>
-              </div>
-            ))}
+      {/* Charts */}
+      <DashboardCharts attendanceTrend={attendanceTrend} riskDistribution={riskDistribution} />
+
+      {/* Bottom grid: Staffing Watchlist + Infrastructure & Governance */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-white font-semibold text-sm">Highest Student-to-Teacher Ratios</h3>
+              <p className="text-slate-500 text-xs mt-0.5">Schools with the highest staffing pressure</p>
+            </div>
+            <Link href="/schools" className="text-xs text-blue-400 hover:text-blue-300 transition-colors">
+              View all schools →
+            </Link>
           </div>
+          {schoolSnapshots.length === 0 ? (
+            <p className="text-slate-600 text-sm">No school aggregate metrics available.</p>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {schoolSnapshots.map((row) => (
+                <Link
+                  key={row.school_id}
+                  href={`/schools/${row.school_id}`}
+                  className="py-3 flex items-center justify-between gap-4 hover:bg-white/[0.02] -mx-2 px-2 rounded-lg transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-slate-200 text-sm font-medium truncate">{row.school_name}</p>
+                    <p className="text-slate-500 text-xs">
+                      {row.total_enrolled} students · {row.total_teachers} teachers
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 shrink-0 text-xs">
+                    {row.attendance_rate != null && (
+                      <span className="text-slate-400 tabular-nums">
+                        {Math.round(row.attendance_rate * 100)}% att.
+                      </span>
+                    )}
+                    <span className={`font-semibold tabular-nums px-2.5 py-1 rounded-lg border ${
+                      (row.student_teacher_ratio ?? 0) >= 35
+                        ? 'bg-red-500/10 border-red-500/20 text-red-400'
+                        : (row.student_teacher_ratio ?? 0) >= 25
+                        ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                        : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                    }`}>
+                      {row.student_teacher_ratio != null ? `${row.student_teacher_ratio.toFixed(1)}:1` : 'N/A'}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6">
-          <h3 className="text-white font-semibold text-sm mb-4">Platform Phases</h3>
-          <div className="space-y-3">
-            {[
-              { label: 'Phase 0 - Foundation & Data Architecture', done: true },
-              { label: 'Phase 1 - Auth & Hierarchy', done: true },
-              { label: 'Phase 2 - Core Operational Modules', done: true, active: true },
-              { label: 'Phase 3 - Realtime & Offline Collection', done: true },
-              { label: 'Phase 4 - AI Intelligence Core', done: true },
-              { label: 'Phase 4.5 - Governance & Simulation', done: true },
-            ].map((phase) => (
-              <div key={phase.label} className="flex items-center gap-3">
-                <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                  phase.done ? 'bg-emerald-500/20 border-emerald-500/40' :
-                  phase.active ? 'bg-blue-500/20 border-blue-500/40' :
-                  'bg-white/5 border-white/10'
-                }`}>
-                  {phase.done && (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="w-2.5 h-2.5 text-emerald-400">
-                      <path d="M20 6L9 17l-5-5"/>
-                    </svg>
-                  )}
-                  {phase.active && !phase.done && (
-                    <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-                  )}
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
+            <h3 className="text-white font-semibold text-sm">Infrastructure Coverage</h3>
+            <div className="space-y-3">
+              {facilities.map((f) => (
+                <div key={f.label} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-400">{f.label}</span>
+                    <span className="text-slate-200 tabular-nums">
+                      {f.available}/{f.total} ({f.pct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        f.pct >= 80 ? 'bg-emerald-500' : f.pct >= 50 ? 'bg-amber-500' : 'bg-red-500'
+                      }`}
+                      style={{ width: `${f.pct}%` }}
+                    />
+                  </div>
                 </div>
-                <span className={`text-xs ${
-                  phase.done ? 'text-slate-500 line-through' :
-                  phase.active ? 'text-blue-300 font-medium' :
-                  'text-slate-600'
-                }`}>
-                  {phase.label}
-                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-white font-semibold text-sm">Recent Governance</h3>
+              <Link href="/governance" className="text-xs text-blue-400 hover:text-blue-300 transition-colors">
+                Queue →
+              </Link>
+            </div>
+            {recentDecisions.length === 0 ? (
+              <p className="text-slate-600 text-xs">No decisions logged yet. Review insights in AI Insights or Governance.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {recentDecisions.map((d) => (
+                  <div key={d.id} className="flex items-center justify-between text-xs border-b border-white/5 last:border-0 pb-2 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="text-slate-300 capitalize truncate">{d.decision}</p>
+                      <p className="text-slate-600 text-[11px] truncate">{d.decider_name}</p>
+                    </div>
+                    <span className="text-slate-500 shrink-0">
+                      {new Date(d.decided_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         </div>
       </div>

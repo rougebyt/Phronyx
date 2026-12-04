@@ -91,3 +91,128 @@ export async function createStudentAction(
 
   return { error: null, success: true }
 }
+
+const UpdateStudentSchema = z.object({
+  id: z.string().uuid(),
+  school_id: z.string().uuid('Select a school'),
+  grade_level: z.number().int().min(1).max(12),
+  enrollment_status: z.enum([
+    'enrolled',
+    'transferred_in',
+    'transferred_out',
+    'dropped_out',
+    'graduated',
+    'deceased',
+  ]),
+  distance_to_school_km: z.number().min(0).max(200).nullable(),
+})
+
+export async function updateStudentAction(
+  _prev: CreateStudentState,
+  formData: FormData
+): Promise<CreateStudentState> {
+  const parsed = UpdateStudentSchema.safeParse({
+    id: formData.get('id'),
+    school_id: formData.get('school_id'),
+    grade_level: Number(formData.get('grade_level')),
+    enrollment_status: formData.get('enrollment_status'),
+    distance_to_school_km: parseOptionalNumber(formData.get('distance_to_school_km'), false),
+  })
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'Invalid student update', success: false }
+  }
+
+  const auth = await getCurrentAuthorizedContext([
+    'super_admin',
+    'organization_admin',
+    'unit_admin',
+    'institution_admin',
+  ])
+  if (auth.error !== null) {
+    return { error: auth.error, success: false }
+  }
+
+  const { data: current } = await auth.supabase
+    .from('students')
+    .select('school_id, grade_level, enrollment_status')
+    .eq('id', parsed.data.id)
+    .eq('data_mode', DATA_MODE)
+    .single()
+
+  if (!current) {
+    return { error: 'Student not found', success: false }
+  }
+
+  const { error } = await auth.supabase
+    .from('students')
+    .update({
+      school_id: parsed.data.school_id,
+      grade_level: parsed.data.grade_level,
+      enrollment_status: parsed.data.enrollment_status,
+      distance_to_school_km: parsed.data.distance_to_school_km,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', parsed.data.id)
+    .eq('data_mode', DATA_MODE)
+
+  if (error) {
+    return { error: `Failed to update student: ${error.message}`, success: false }
+  }
+
+  const today = new Date().toISOString().split('T')[0]!
+  const events: Array<Record<string, unknown>> = []
+
+  if (current.school_id !== parsed.data.school_id) {
+    events.push({
+      student_id: parsed.data.id,
+      school_id: parsed.data.school_id,
+      event_type: 'transfer_in',
+      event_date: today,
+      previous_school_id: current.school_id,
+      new_school_id: parsed.data.school_id,
+      grade_level: parsed.data.grade_level,
+      recorded_by: auth.userId,
+      data_mode: DATA_MODE,
+    })
+  } else if (current.enrollment_status !== parsed.data.enrollment_status) {
+    const mappedType =
+      parsed.data.enrollment_status === 'dropped_out' ? 'dropout' :
+      parsed.data.enrollment_status === 'graduated' ? 'graduation' :
+      parsed.data.enrollment_status === 'transferred_out' ? 'transfer_out' :
+      parsed.data.enrollment_status === 'enrolled' ? 'readmission' :
+      parsed.data.enrollment_status
+    events.push({
+      student_id: parsed.data.id,
+      school_id: parsed.data.school_id,
+      event_type: mappedType,
+      event_date: today,
+      grade_level: parsed.data.grade_level,
+      recorded_by: auth.userId,
+      data_mode: DATA_MODE,
+    })
+  } else if (current.grade_level !== parsed.data.grade_level) {
+    events.push({
+      student_id: parsed.data.id,
+      school_id: parsed.data.school_id,
+      event_type: parsed.data.grade_level > current.grade_level ? 'grade_promotion' : 'grade_repetition',
+      event_date: today,
+      grade_level: parsed.data.grade_level,
+      recorded_by: auth.userId,
+      data_mode: DATA_MODE,
+    })
+  }
+
+  if (events.length > 0) {
+    await auth.supabase.from('enrollment_events').insert(events)
+  }
+
+  revalidatePath('/students')
+  revalidatePath(`/students/${parsed.data.id}`)
+  revalidatePath(`/schools/${current.school_id}`)
+  revalidatePath(`/schools/${parsed.data.school_id}`)
+  revalidatePath('/dashboard')
+  revalidatePath('/analytics')
+
+  return { error: null, success: true }
+}

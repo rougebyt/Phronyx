@@ -8,11 +8,12 @@ Synthetic demo data is clearly separated from operational data. AI outputs are a
 
 - Configurable organizations and nested organizational units
 - Organization-, unit-, and institution-scoped authorization
-- School, teacher, student, attendance, inventory, and document management
-- Dashboard charts and hierarchical reporting hooks
-- AI recommendations with confidence and SHAP explanations
-- Human approval, override, dismissal, and decision history
-- Policy simulation and ML model monitoring
+- School, teacher, student, attendance, inventory, and document management (create, update, transfer, and upload/download flows)
+- Interactive Recharts dashboards (30-day attendance trend, risk bands, grade/gender breakdown, subject performance, and hierarchical unit rollups)
+- AI recommendations with confidence bands, data-quality scoring, and SHAP explanations
+- Human approval, override, dismissal, and immutable decision audit history
+- SHAP-calibrated policy simulation, feature drift (PSI) logging, and ML model monitoring
+- Admin-provisioned user and role management in Settings
 - Demo and operational data modes
 - Supabase authentication, Row Level Security, and scoped Storage policies
 
@@ -196,6 +197,7 @@ Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT
 
 ```bash
 npm run lint
+npm test
 npm run build
 python3 -m py_compile ml/notebooks/*.py
 ```
@@ -207,6 +209,6 @@ Never commit `.env.local`, service-role keys, database dumps, personal records, 
 ## Known Limitations
 
 - The baseline migration reconstructs the application contract; it cannot prove the original hosted Supabase policies or historical data.
-- Analytics and Settings now provide baseline summaries, but deeper reporting remains domain-dependent.
-- Database integration and live ML workflows require Supabase credentials and external setup.
+- Deeper custom reporting and automated background ML scheduling remain deployment-dependent.
+- Database integration, Storage, and live ML workflows require Supabase credentials and external setup.
 - RLS policies and role scopes should be reviewed and tested again whenever the schema or application permissions change.

@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getTeacherById, getTeacherAssignmentHistory } from '@/features/teachers/queries'
+import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { EditTeacherModal } from '@/features/teachers/edit-teacher-modal'
+import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
 
 interface TeacherDetailPageProps {
@@ -40,12 +43,19 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default async function TeacherDetailPage({ params }: TeacherDetailPageProps) {
   const { id } = await params
 
-  const [teacher, history] = await Promise.all([
+  const [teacher, history, schools, role] = await Promise.all([
     getTeacherById(id).catch(() => null),
     getTeacherAssignmentHistory(id).catch(() => []),
+    getSchoolsForAttendance().catch(() => []),
+    getCurrentUserRole(),
   ])
 
   if (!teacher) notFound()
+  const canEdit =
+    role === 'super_admin' ||
+    role === 'organization_admin' ||
+    role === 'unit_admin' ||
+    role === 'institution_admin'
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -97,6 +107,11 @@ export default async function TeacherDetailPage({ params }: TeacherDetailPagePro
             </Link>
           )}
         </div>
+        {canEdit && (
+          <div className="shrink-0">
+            <EditTeacherModal teacher={teacher} schools={schools} />
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

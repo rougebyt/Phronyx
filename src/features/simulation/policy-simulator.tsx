@@ -47,7 +47,12 @@ export function PolicySimulator({ input }: SimulatorProps) {
       {/* ── Left: Controls ── */}
       <div className="space-y-5">
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-5">
-          <p className="text-white font-semibold text-sm">Configure Interventions</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-white font-semibold text-sm">Configure Interventions</p>
+            <span className="text-[10px] px-2 py-0.5 rounded-full border border-white/10 bg-white/5 text-slate-400">
+              {input.weights_source === 'model_shap' ? 'SHAP-calibrated weights' : 'Baseline weights'}
+            </span>
+          </div>
 
           {/* Current state */}
           <div className="grid grid-cols-2 gap-3 p-3 bg-white/[0.02] rounded-xl border border-white/5">

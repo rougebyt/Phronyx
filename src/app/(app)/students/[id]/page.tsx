@@ -6,6 +6,9 @@ import {
   getStudentAcademicSummary,
   getStudentEnrollmentHistory,
 } from '@/features/students/queries'
+import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { EditStudentModal } from '@/features/students/edit-student-modal'
+import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
 
 interface StudentDetailPageProps {
@@ -54,14 +57,21 @@ function StatCard({ label, value, sub, highlight }: {
 export default async function StudentDetailPage({ params }: StudentDetailPageProps) {
   const { id } = await params
 
-  const [student, attendance, academic, enrollmentHistory] = await Promise.all([
+  const [student, attendance, academic, enrollmentHistory, schools, role] = await Promise.all([
     getStudentById(id).catch(() => null),
     getStudentAttendanceSummary(id).catch(() => null),
     getStudentAcademicSummary(id).catch(() => null),
     getStudentEnrollmentHistory(id).catch(() => []),
+    getSchoolsForAttendance().catch(() => []),
+    getCurrentUserRole(),
   ])
 
   if (!student) notFound()
+  const canEdit =
+    role === 'super_admin' ||
+    role === 'organization_admin' ||
+    role === 'unit_admin' ||
+    role === 'institution_admin'
 
   const attendanceRate = attendance?.attendance_rate
   const attendanceHighlight =
@@ -126,6 +136,11 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
             </Link>
           )}
         </div>
+        {canEdit && (
+          <div className="shrink-0">
+            <EditStudentModal student={student} schools={schools} />
+          </div>
+        )}
       </div>
 
       {/* Attendance stats */}

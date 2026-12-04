@@ -1,4 +1,4 @@
-import { getModelHealth, getBiasSnapshot, getDriftLogs } from '@/features/monitoring/queries'
+import { getModelHealth, getBiasSnapshot, getDriftLogs, getModelMetrics } from '@/features/monitoring/queries'
 
 const MODEL_LABELS: Record<string, string> = {
   dropout_indicator:       'Dropout Indicator',
@@ -32,10 +32,11 @@ function MetricBar({ value, max = 1, color = 'blue' }: { value: number; max?: nu
 }
 
 export default async function MonitoringPage() {
-  const [models, bias, driftLogs] = await Promise.all([
+  const [models, bias, driftLogs, modelMetrics] = await Promise.all([
     getModelHealth(),
     getBiasSnapshot(),
     getDriftLogs(),
+    getModelMetrics(),
   ])
 
   const activeModels   = models.filter((m) => m.is_active)
@@ -185,11 +186,11 @@ export default async function MonitoringPage() {
         {driftLogs.length === 0 ? (
           <div className="p-8 text-center">
             <p className="text-slate-500 text-sm">No drift logs yet.</p>
-            <p className="text-slate-600 text-xs mt-1">The inference pipeline does not currently record drift metrics.</p>
+            <p className="text-slate-600 text-xs mt-1">Run the inference pipeline to record feature PSI drift checks.</p>
           </div>
         ) : (
           <div className="divide-y divide-white/5">
-            {driftLogs.slice(0, 10).map((log) => (
+            {driftLogs.slice(0, 15).map((log) => (
               <div key={log.id} className="px-6 py-3 flex items-center justify-between gap-4">
                 <div>
                   <p className="text-slate-300 text-sm">
@@ -232,6 +233,37 @@ export default async function MonitoringPage() {
           </div>
         )}
       </div>
+
+      {/* Runtime inference metrics */}
+      {modelMetrics.length > 0 && (
+        <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-hidden">
+          <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
+            <h3 className="text-white font-semibold text-sm">Inference Run Metrics</h3>
+            <span className="text-slate-500 text-xs">{modelMetrics.length} recent measurements</span>
+          </div>
+          <div className="divide-y divide-white/5">
+            {modelMetrics.slice(0, 15).map((m) => (
+              <div key={m.id} className="px-6 py-3 flex items-center justify-between text-xs">
+                <div>
+                  <span className="text-slate-300 font-medium">
+                    {MODEL_LABELS[(m.model_registry as { model_name?: string } | null)?.model_name ?? ''] ?? 'N/A'}
+                  </span>
+                  <span className="text-slate-600 mx-2">·</span>
+                  <span className="text-slate-400">{m.metric_name.replace(/_/g, ' ')}</span>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-white font-semibold tabular-nums">
+                    {Number(m.metric_value).toFixed(3)}
+                  </span>
+                  <span className="text-slate-600">
+                    {new Date(m.measured_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Inactive models */}
       {inactiveModels.length > 0 && (

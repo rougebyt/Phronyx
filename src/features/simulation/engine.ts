@@ -9,6 +9,14 @@
  * This is transparent and explainable - every estimate shows its reasoning.
  */
 
+export interface SimulationWeights {
+  student_teacher_ratio: number
+  textbook_per_student: number
+  school_attendance_rate_30d: number
+  has_electricity: number
+  has_water: number
+}
+
 export interface SimulationInput {
   school_id: string
   school_name: string
@@ -22,6 +30,10 @@ export interface SimulationInput {
   total_teachers: number
   has_electricity: boolean | null
   has_water: boolean | null
+  /** Optional school-specific SHAP-informed weights derived from latest model outputs */
+  performance_weights?: Partial<SimulationWeights>
+  resource_weights?: Partial<SimulationWeights>
+  weights_source?: 'model_shap' | 'baseline'
 }
 
 export interface InterventionParams {
@@ -85,6 +97,8 @@ export function runSimulation(
   input: SimulationInput,
   params: InterventionParams
 ): SimulationOutput {
+  const perfWeights = { ...PERFORMANCE_WEIGHTS, ...(input.performance_weights ?? {}) }
+  const resWeights = { ...RESOURCE_WEIGHTS, ...(input.resource_weights ?? {}) }
   const results: SimulationResult[] = []
   let totalPerfDelta = 0
   let totalResourceDelta = 0
@@ -94,8 +108,8 @@ export function runSimulation(
     const newTeachers    = input.total_teachers + params.additional_teachers
     const newRatio       = input.total_enrolled / newTeachers
     const ratioDelta     = newRatio - input.current_student_teacher_ratio
-    const perfDelta      = ratioDelta * PERFORMANCE_WEIGHTS.student_teacher_ratio * 100
-    const resourceDelta  = ratioDelta * RESOURCE_WEIGHTS.student_teacher_ratio * 100
+    const perfDelta      = ratioDelta * perfWeights.student_teacher_ratio * 100
+    const resourceDelta  = ratioDelta * resWeights.student_teacher_ratio * 100
 
     totalPerfDelta     += perfDelta
     totalResourceDelta += resourceDelta
@@ -109,7 +123,7 @@ export function runSimulation(
       performance_delta:    Math.round(perfDelta * 10) / 10,
       resource_delta:       Math.round(resourceDelta * 10) / 10,
       confidence:           params.additional_teachers >= 3 ? 'high' : 'medium',
-      reasoning:            `Adding ${params.additional_teachers} teacher${params.additional_teachers > 1 ? 's' : ''} reduces the student/teacher ratio from ${input.current_student_teacher_ratio.toFixed(1)}:1 to ${newRatio.toFixed(1)}:1. Our model weights teacher ratio at ${Math.abs(PERFORMANCE_WEIGHTS.student_teacher_ratio * 100).toFixed(0)} points per unit change in performance.`,
+      reasoning:            `Adding ${params.additional_teachers} teacher${params.additional_teachers > 1 ? 's' : ''} reduces the student/teacher ratio from ${input.current_student_teacher_ratio.toFixed(1)}:1 to ${newRatio.toFixed(1)}:1. Our model weights teacher ratio at ${Math.abs(perfWeights.student_teacher_ratio * 100).toFixed(0)} points per unit change in performance.`,
     })
   }
 
@@ -119,8 +133,8 @@ export function runSimulation(
     const currentPerStudent = input.total_enrolled > 0 ? input.current_textbook_stock / input.total_enrolled : 0
     const newPerStudent     = input.total_enrolled > 0 ? newStock / input.total_enrolled : 0
     const perStudentDelta   = newPerStudent - currentPerStudent
-    const perfDelta         = perStudentDelta * PERFORMANCE_WEIGHTS.textbook_per_student * 100
-    const resourceDelta     = perStudentDelta * RESOURCE_WEIGHTS.textbook_per_student * 100
+    const perfDelta         = perStudentDelta * perfWeights.textbook_per_student * 100
+    const resourceDelta     = perStudentDelta * resWeights.textbook_per_student * 100
 
     totalPerfDelta     += perfDelta
     totalResourceDelta += resourceDelta
@@ -134,7 +148,7 @@ export function runSimulation(
       performance_delta:    Math.round(perfDelta * 10) / 10,
       resource_delta:       Math.round(resourceDelta * 10) / 10,
       confidence:           newPerStudent >= 1 ? 'high' : 'medium',
-      reasoning:            `Increasing textbook stock from ${input.current_textbook_stock} to ${newStock} improves coverage from ${currentPerStudent.toFixed(2)} to ${newPerStudent.toFixed(2)} textbooks per student. Model weight: ${Math.abs(PERFORMANCE_WEIGHTS.textbook_per_student * 100).toFixed(0)} points per unit.`,
+      reasoning:            `Increasing textbook stock from ${input.current_textbook_stock} to ${newStock} improves coverage from ${currentPerStudent.toFixed(2)} to ${newPerStudent.toFixed(2)} textbooks per student. Model weight: ${Math.abs(perfWeights.textbook_per_student * 100).toFixed(0)} points per unit.`,
     })
   }
 
@@ -144,8 +158,8 @@ export function runSimulation(
     const attendanceImprovement = 0.10
     const newAttendance         = Math.min(input.current_attendance_rate + attendanceImprovement, 0.98)
     const attendanceDelta       = newAttendance - input.current_attendance_rate
-    const perfDelta             = attendanceDelta * PERFORMANCE_WEIGHTS.school_attendance_rate_30d * 100
-    const resourceDelta         = attendanceDelta * RESOURCE_WEIGHTS.school_attendance_rate_30d * 100
+    const perfDelta             = attendanceDelta * perfWeights.school_attendance_rate_30d * 100
+    const resourceDelta         = attendanceDelta * resWeights.school_attendance_rate_30d * 100
 
     totalPerfDelta     += perfDelta
     totalResourceDelta += resourceDelta
@@ -159,14 +173,14 @@ export function runSimulation(
       performance_delta:    Math.round(perfDelta * 10) / 10,
       resource_delta:       Math.round(resourceDelta * 10) / 10,
       confidence:           'medium',
-      reasoning:            `Attendance outreach programs in similar educational contexts have shown 8-12% improvement. Using conservative 10% estimate. Attendance is the strongest predictor in our model at ${Math.abs(PERFORMANCE_WEIGHTS.school_attendance_rate_30d * 100).toFixed(0)} points per unit.`,
+      reasoning:            `Attendance outreach programs in similar educational contexts have shown 8-12% improvement. Using conservative 10% estimate. Attendance is weighted at ${Math.abs(perfWeights.school_attendance_rate_30d * 100).toFixed(0)} points per unit.`,
     })
   }
 
   // ── Electricity intervention ──────────────────────────────
   if (params.electricity_intervention && !input.has_electricity) {
-    const perfDelta     = PERFORMANCE_WEIGHTS.has_electricity * 100
-    const resourceDelta = RESOURCE_WEIGHTS.has_electricity * 100
+    const perfDelta     = perfWeights.has_electricity * 100
+    const resourceDelta = resWeights.has_electricity * 100
 
     totalPerfDelta     += perfDelta
     totalResourceDelta += resourceDelta
@@ -180,14 +194,14 @@ export function runSimulation(
       performance_delta:    Math.round(perfDelta * 10) / 10,
       resource_delta:       Math.round(resourceDelta * 10) / 10,
       confidence:           'high',
-      reasoning:            `Electricity access enables extended learning hours, device charging, and improved teacher retention. Model weight: ${Math.abs(PERFORMANCE_WEIGHTS.has_electricity * 100).toFixed(0)} performance points.`,
+      reasoning:            `Electricity access enables extended learning hours, device charging, and improved teacher retention. Model weight: ${Math.abs(perfWeights.has_electricity * 100).toFixed(0)} performance points.`,
     })
   }
 
   // ── Water intervention ────────────────────────────────────
   if (params.water_intervention && !input.has_water) {
-    const perfDelta     = PERFORMANCE_WEIGHTS.has_water * 100
-    const resourceDelta = RESOURCE_WEIGHTS.has_water * 100
+    const perfDelta     = perfWeights.has_water * 100
+    const resourceDelta = resWeights.has_water * 100
 
     totalPerfDelta     += perfDelta
     totalResourceDelta += resourceDelta
@@ -201,7 +215,7 @@ export function runSimulation(
       performance_delta:    Math.round(perfDelta * 10) / 10,
       resource_delta:       Math.round(resourceDelta * 10) / 10,
       confidence:           'high',
-      reasoning:            `Water access reduces student absenteeism (especially girls) and improves sanitation. Model weight: ${Math.abs(PERFORMANCE_WEIGHTS.has_water * 100).toFixed(0)} performance points.`,
+      reasoning:            `Water access reduces student absenteeism (especially girls) and improves sanitation. Model weight: ${Math.abs(perfWeights.has_water * 100).toFixed(0)} performance points.`,
     })
   }
 

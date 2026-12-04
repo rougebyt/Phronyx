@@ -1,5 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE, DATA_MODE_LABEL, AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
+import { getManagedUsers, getAdminScopeOptions } from '@/features/settings/queries'
+import { UserManagement } from '@/features/settings/user-management'
+import type { UserRole } from '@/types'
 
 export default async function SettingsPage() {
   const supabase = await createClient()
@@ -7,6 +10,20 @@ export default async function SettingsPage() {
   const { data: profile } = user
     ? await supabase.from('user_profiles').select('full_name, role, organization_id, unit_id, school_id, is_active').eq('id', user.id).single()
     : { data: null }
+
+  const role = profile?.role as UserRole | undefined
+  const canManageUsers = role === 'super_admin' || role === 'organization_admin'
+  const [managedUsers, scopeOptions] =
+    canManageUsers && role
+      ? await Promise.all([
+          getManagedUsers(role, profile?.organization_id ?? null).catch(() => []),
+          getAdminScopeOptions(role, profile?.organization_id ?? null).catch(() => ({
+            organizations: [],
+            units: [],
+            schools: [],
+          })),
+        ])
+      : [[], { organizations: [], units: [], schools: [] }]
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -38,6 +55,18 @@ export default async function SettingsPage() {
         <h3 className="text-amber-300 font-semibold text-sm">AI advisory policy</h3>
         <p className="text-slate-400 text-sm mt-2">{AI_ADVISORY_DISCLAIMER}</p>
       </section>
+
+      {canManageUsers && user && role && (
+        <UserManagement
+          users={managedUsers}
+          currentUserId={user.id}
+          callerRole={role}
+          callerOrgId={profile?.organization_id ?? null}
+          organizations={scopeOptions.organizations}
+          units={scopeOptions.units}
+          schools={scopeOptions.schools}
+        />
+      )}
     </div>
   )
 }

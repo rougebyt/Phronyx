@@ -89,3 +89,68 @@ export async function createSchoolAction(
 
   return { error: null, success: true }
 }
+
+const UpdateSchoolSchema = z.object({
+  id: z.string().uuid(),
+  alternate_name: z.string().trim().optional(),
+  operational_status: z.enum(['active', 'inactive', 'under_construction', 'merged', 'closed']),
+  total_classrooms: z.number().int().min(0).max(500).nullable(),
+  has_electricity: z.boolean(),
+  has_water: z.boolean(),
+  has_latrine: z.boolean(),
+})
+
+export async function updateSchoolAction(
+  _prev: CreateSchoolState,
+  formData: FormData
+): Promise<CreateSchoolState> {
+  const parsed = UpdateSchoolSchema.safeParse({
+    id: formData.get('id'),
+    alternate_name: formData.get('alternate_name') || undefined,
+    operational_status: formData.get('operational_status'),
+    total_classrooms: parseOptionalInt(formData.get('total_classrooms')),
+    has_electricity: formData.get('has_electricity') === 'on',
+    has_water: formData.get('has_water') === 'on',
+    has_latrine: formData.get('has_latrine') === 'on',
+  })
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'Invalid school update', success: false }
+  }
+
+  const auth = await getCurrentAuthorizedContext([
+    'super_admin',
+    'organization_admin',
+    'unit_admin',
+    'institution_admin',
+  ])
+  if (auth.error !== null) {
+    return { error: auth.error, success: false }
+  }
+
+  const { error } = await auth.supabase
+    .from('schools')
+    .update({
+      alternate_name: parsed.data.alternate_name || null,
+      operational_status: parsed.data.operational_status,
+      total_classrooms: parsed.data.total_classrooms,
+      has_electricity: parsed.data.has_electricity,
+      has_water: parsed.data.has_water,
+      has_latrine: parsed.data.has_latrine,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', parsed.data.id)
+    .eq('data_mode', DATA_MODE)
+
+  if (error) {
+    return { error: `Failed to update school: ${error.message}`, success: false }
+  }
+
+  revalidatePath('/schools')
+  revalidatePath(`/schools/${parsed.data.id}`)
+  revalidatePath('/dashboard')
+  revalidatePath('/analytics')
+  revalidatePath('/simulation')
+
+  return { error: null, success: true }
+}

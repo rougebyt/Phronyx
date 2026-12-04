@@ -24,7 +24,7 @@ import xgboost as xgb
 from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
 from supabase import create_client
-from db_utils import fetch_all_rows
+from db_utils import compute_feature_baseline, fetch_all_rows
 
 load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
 
@@ -180,6 +180,7 @@ meta = {
     "metrics": {"accuracy": round(accuracy, 4), "f1_score": round(f1, 4), "roc_auc": round(roc_auc, 4)},
     "equity_breakdown": {"female_risk": round(float(female_risk), 4), "male_risk": round(float(male_risk), 4)},
     "shap_feature_importance": {k: round(float(v), 6) for k, v in mean_shap.items()},
+    "feature_baseline": compute_feature_baseline(X_train, FEATURE_COLUMNS),
 }
 meta_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}_meta.json"
 with open(meta_path, "w") as f:

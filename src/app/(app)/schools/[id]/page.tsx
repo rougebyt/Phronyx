@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getSchoolById, getSchoolStats } from '@/features/schools/queries'
+import { EditSchoolModal } from '@/features/schools/edit-school-modal'
+import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { SchoolStatusBadge, SchoolTypeBadge, QualityBadge } from '@/components/shared/badge'
 
 interface SchoolDetailPageProps {
@@ -29,12 +31,18 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default async function SchoolDetailPage({ params }: SchoolDetailPageProps) {
   const { id } = await params
 
-  const [school, stats] = await Promise.all([
+  const [school, stats, role] = await Promise.all([
     getSchoolById(id).catch(() => null),
     getSchoolStats(id).catch(() => null),
+    getCurrentUserRole(),
   ])
 
   if (!school) notFound()
+  const canEdit =
+    role === 'super_admin' ||
+    role === 'organization_admin' ||
+    role === 'unit_admin' ||
+    role === 'institution_admin'
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -84,6 +92,7 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
 
       {/* Quick actions */}
       <div className="flex flex-wrap items-center gap-2">
+        {canEdit && <EditSchoolModal school={school} />}
         {[
           { href: `/attendance?school_id=${school.id}`, label: 'Record Attendance' },
           { href: `/inventory/${school.id}`, label: 'Manage Inventory' },

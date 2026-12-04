@@ -9,17 +9,18 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
+import jwt
 import numpy as np
 from dotenv import load_dotenv
 from faker import Faker
-import jwt
 from supabase import create_client
+
 from db_utils import fetch_all_rows
 
 SEED = 42
 SCALE_CONFIG = {
-    "small": {"units_per_parent": 3, "schools_per_leaf": 2, "students_per_school": (40, 100)},
-    "medium": {"units_per_parent": 4, "schools_per_leaf": 3, "students_per_school": (80, 200)},
+    "small": {"units_per_parent": 3, "schools_per_leaf": 2, "students_per_school": (60, 180)},
+    "medium": {"units_per_parent": 4, "schools_per_leaf": 3, "students_per_school": (90, 240)},
     "large": {"units_per_parent": 5, "schools_per_leaf": 5, "students_per_school": (120, 300)},
 }
 
@@ -50,7 +51,6 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
     }).execute().data[0]
 
     level_rows = []
-    level_ids = []
     for sort_order, level in enumerate(config["levels"]):
         level_rows.append({
             "organization_id": organization["id"],
@@ -59,6 +59,7 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
             "sort_order": sort_order,
         })
     levels = client.table("organizational_levels").insert(level_rows).execute().data
+    level_ids = [level["id"] for level in levels]
 
     roots = []
     for level_index, level in enumerate(levels):
@@ -67,19 +68,19 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
                 "organization_id": organization["id"],
                 "parent_unit_id": None,
                 "level_id": level["id"],
-                "name": f"{level['label']} 1",
-                "code": f"DEMO-{level['name'].upper().replace(' ', 'N/A')}-1",
+                "name": f"{level['label'].title()} 1",
+                "code": f"DEMO-{level['name'].upper().replace(' ', '-')}-1",
             }).execute().data[0]["id"]]
             continue
         next_roots = []
         for parent_id in roots:
-            for index in range(cfg["units_per_parent"]):
+            for _ in range(cfg["units_per_parent"]):
                 unit = client.table("organizational_units").insert({
                     "organization_id": organization["id"],
                     "parent_unit_id": parent_id,
                     "level_id": level["id"],
-                    "name": f"{level['label']} {len(next_roots) + 1:02d}",
-                    "code": f"DEMO-{level['name'].upper().replace(' ', 'N/A')}-{len(next_roots) + 1:02d}",
+                    "name": f"{level['label'].title()} {len(next_roots) + 1:02d}",
+                    "code": f"DEMO-{level['name'].upper().replace(' ', '-')}-{len(next_roots) + 1:02d}",
                 }).execute().data[0]
                 next_roots.append(unit["id"])
         roots = next_roots
@@ -112,6 +113,16 @@ def reset_demo(client) -> None:
         client.table("organizations").delete().eq("id", organization["id"]).execute()
 
 
+def recent_school_days(today: date, count: int = 12) -> list[str]:
+    days: list[str] = []
+    cursor = today - timedelta(days=1)
+    while len(days) < count:
+        if cursor.weekday() < 5:
+            days.append(cursor.isoformat())
+        cursor -= timedelta(days=1)
+    return days
+
+
 def generate(client, scale: str, hierarchy_path: str) -> None:
     random.seed(SEED)
     np.random.seed(SEED)
@@ -121,61 +132,8 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
     hierarchy = load_hierarchy(hierarchy_path)
     organization, _, leaf_units = seed_hierarchy(client, hierarchy, scale)
 
-    schools = []
-    school_ids = []
-    resource_events = []
-    for unit_index, unit_id in enumerate(leaf_units):
-        for school_index in range(cfg["schools_per_leaf"]):
-            school_id = str(uuid.uuid4())
-            school_ids.append(school_id)
-            textbook_delivery = random.randint(120, 900)
-            schools.append({
-                "id": school_id,
-                "unit_id": unit_id,
-                "name": f"Fictional Institution {unit_index + 1:02d}-{school_index + 1:02d}",
-                "alternate_name": None,
-                "school_type": random.choice(["primary", "secondary", "preparatory"]),
-                "operational_status": "active",
-                "emis_code": f"DEMO-{school_id[:8].upper()}",
-                "established_year": random.randint(1960, 2020),
-                "total_classrooms": random.randint(8, 35),
-                "has_electricity": random.random() > 0.15,
-                "has_water": random.random() > 0.20,
-                "has_latrine": random.random() > 0.10,
-                "data_mode": "demo",
-            })
-            resource_events.extend([
-                {
-                    "school_id": school_id,
-                    "resource_type": "textbook",
-                    "event_type": "delivery",
-                    "quantity": textbook_delivery,
-                    "unit": "books",
-                    "event_date": (date.today() - timedelta(days=25)).isoformat(),
-                    "data_mode": "demo",
-                },
-                {
-                    "school_id": school_id,
-                    "resource_type": "textbook",
-                    "event_type": "issue",
-                    "quantity": random.randint(5, min(100, textbook_delivery)),
-                    "unit": "books",
-                    "event_date": (date.today() - timedelta(days=3)).isoformat(),
-                    "data_mode": "demo",
-                },
-            ])
-    batch_insert(client, "schools", schools)
-    batch_insert(client, "resource_events", resource_events)
-
-    teachers = []
-    students = []
-    attendance = []
-    academic_outcomes = []
     today = date.today()
-    attendance_dates = [
-        (today - timedelta(days=days_ago)).isoformat()
-        for days_ago in (1, 8, 15, 22)
-    ]
+    attendance_dates = recent_school_days(today, count=12)
     current_term_number = (today.month - 1) // 4 + 1
     current_term = f"{today.year}-T{current_term_number}"
     previous_term = (
@@ -183,45 +141,233 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
         else f"{today.year}-T{current_term_number - 1}"
     )
     subjects = ["mathematics", "language", "science"]
+
+    schools = []
+    school_profiles: dict[str, dict] = {}
+    resource_events = []
+    quality_scores = []
+
+    for unit_index, unit_id in enumerate(leaf_units):
+        for school_index in range(cfg["schools_per_leaf"]):
+            school_id = str(uuid.uuid4())
+            # Mix well-resourced and under-resourced school profiles
+            deprivation = random.uniform(0.05, 0.90)
+            has_elec = deprivation < 0.72
+            has_water = deprivation < 0.65
+            has_latrine = deprivation < 0.85
+
+            student_count = random.randint(*cfg["students_per_school"])
+            # Teacher count ranges from constrained (~38:1) to well-staffed (~12:1)
+            target_ratio = random.uniform(12.0, 42.0) if deprivation > 0.45 else random.uniform(11.0, 26.0)
+            teacher_count = max(3, min(22, round(student_count / target_ratio)))
+
+            textbook_delivery = random.randint(max(30, int(student_count * 0.3)), int(student_count * 2.2))
+            textbook_issued = random.randint(
+                int(textbook_delivery * 0.25),
+                max(10, int(textbook_delivery * (0.95 if deprivation > 0.6 else 0.55))),
+            )
+
+            school_row = {
+                "id": school_id,
+                "unit_id": unit_id,
+                "name": f"Fictional Institution {unit_index + 1:02d}-{school_index + 1:02d}",
+                "alternate_name": None if random.random() < 0.4 else f"Campus {unit_index + 1}-{school_index + 1}",
+                "school_type": random.choice(["primary", "secondary", "preparatory"]),
+                "operational_status": "active",
+                "emis_code": f"DEMO-{school_id[:8].upper()}",
+                "established_year": random.randint(1965, 2021),
+                "total_classrooms": random.randint(6, 32),
+                "has_electricity": has_elec,
+                "has_water": has_water,
+                "has_latrine": has_latrine,
+                "data_mode": "demo",
+            }
+            schools.append(school_row)
+            school_profiles[school_id] = {
+                "deprivation": deprivation,
+                "student_count": student_count,
+                "teacher_count": teacher_count,
+                "has_electricity": has_elec,
+                "has_water": has_water,
+            }
+
+            resource_events.extend([
+                {
+                    "school_id": school_id,
+                    "resource_type": "textbook",
+                    "event_type": "delivery",
+                    "quantity": textbook_delivery,
+                    "unit": "books",
+                    "event_date": (today - timedelta(days=25)).isoformat(),
+                    "notes": "Term textbook shipment",
+                    "data_mode": "demo",
+                },
+                {
+                    "school_id": school_id,
+                    "resource_type": "textbook",
+                    "event_type": "issue",
+                    "quantity": textbook_issued,
+                    "unit": "books",
+                    "event_date": (today - timedelta(days=4)).isoformat(),
+                    "notes": "Issued to classrooms",
+                    "data_mode": "demo",
+                },
+                {
+                    "school_id": school_id,
+                    "resource_type": "desk",
+                    "event_type": "delivery",
+                    "quantity": random.randint(15, 90),
+                    "unit": "desks",
+                    "event_date": (today - timedelta(days=40)).isoformat(),
+                    "notes": "Furniture allocation",
+                    "data_mode": "demo",
+                },
+            ])
+
+            missing_fields = []
+            if school_row["alternate_name"] is None:
+                missing_fields.append("alternate_name")
+            if not has_elec:
+                missing_fields.append("electricity_grid")
+            completeness = round(max(0.55, 1.0 - len(missing_fields) * 0.12 - deprivation * 0.15), 3)
+            freshness = round(random.uniform(0.78, 0.98), 3)
+            consistency = round(random.uniform(0.82, 0.99), 3)
+            composite = round((completeness + freshness + consistency) / 3.0, 3)
+
+            quality_scores.append({
+                "entity_type": "school",
+                "entity_id": school_id,
+                "completeness_score": completeness,
+                "freshness_score": freshness,
+                "consistency_score": consistency,
+                "composite_score": composite,
+                "missing_fields": missing_fields,
+                "staleness_days": random.randint(1, 14),
+                "trigger": "ingestion",
+                "data_mode": "demo",
+            })
+
+    batch_insert(client, "schools", schools)
+    batch_insert(client, "resource_events", resource_events)
+    batch_insert(client, "data_quality_scores", quality_scores)
+
+    teachers = []
+    teacher_assignments = []
+    students = []
+    enrollment_events = []
+    attendance = []
+    academic_outcomes = []
+
     for school in schools:
-        teacher_count = random.randint(8, 25)
-        school_teachers = []
-        for _ in range(teacher_count):
+        profile = school_profiles[school["id"]]
+        for _ in range(profile["teacher_count"]):
             teacher_id = str(uuid.uuid4())
-            school_teachers.append(teacher_id)
+            hire_date = (today - timedelta(days=random.randint(90, 1400))).isoformat()
             teachers.append({
                 "id": teacher_id,
                 "assigned_school_id": school["id"],
                 "full_name": fake.name(),
                 "gender": random.choice(["male", "female", "not_specified"]),
-                "qualification_level": random.choice(["certificate", "diploma", "degree", "masters"]),
+                "qualification_level": random.choices(
+                    ["certificate", "diploma", "degree", "masters"],
+                    [15, 30, 40, 15],
+                )[0],
                 "subject_specialization": random.choice(["Mathematics", "English", "Science", "Social Studies"]),
-                "employment_status": random.choice(["permanent", "contract", "volunteer"]),
-                "years_of_experience": random.randint(0, 35),
+                "employment_status": random.choices(["permanent", "contract", "volunteer"], [65, 25, 10])[0],
+                "years_of_experience": random.randint(1, 30),
                 "is_active": True,
                 "data_mode": "demo",
             })
+            teacher_assignments.append({
+                "teacher_id": teacher_id,
+                "school_id": school["id"],
+                "effective_date": hire_date,
+                "assignment_type": "primary_assignment",
+                "data_mode": "demo",
+            })
 
-        student_count = random.randint(*cfg["students_per_school"])
-        for _ in range(student_count):
+        for _ in range(profile["student_count"]):
             student_id = str(uuid.uuid4())
+            gender = random.choices(["male", "female", "not_specified"], [47, 48, 5])[0]
+            grade_level = random.randint(1, 12)
+            distance_km = round(
+                random.uniform(0.3, 14.0 if profile["deprivation"] > 0.5 else 7.5), 2
+            )
+
+            # Latent student vulnerability drives attendance, grades, and dropout status coherently
+            risk_signal = (
+                0.35 * profile["deprivation"]
+                + 0.25 * min(distance_km / 12.0, 1.0)
+                + (0.12 if not profile["has_water"] and gender == "female" else 0.0)
+                + random.uniform(0.0, 0.45)
+            )
+            is_dropout = risk_signal > 0.72 and random.random() < 0.55
+            if is_dropout:
+                status = "dropped_out"
+            else:
+                status = random.choices(["enrolled", "transferred_in", "graduated"], [91, 6, 3])[0]
+
+            enroll_date = "2024-09-01"
             students.append({
                 "id": student_id,
                 "school_id": school["id"],
                 "full_name": fake.name(),
-                "gender": random.choice(["male", "female", "not_specified"]),
+                "gender": gender,
                 "birth_year": random.randint(2005, 2018),
-                "grade_level": random.randint(1, 12),
-                "enrollment_status": random.choices(["enrolled", "transferred_in", "dropped_out", "graduated"], [88, 4, 6, 2])[0],
-                "enrollment_date": "2024-09-01",
-                "distance_to_school_km": round(random.uniform(0.2, 18.0), 2),
+                "grade_level": grade_level,
+                "enrollment_status": status,
+                "enrollment_date": enroll_date,
+                "distance_to_school_km": distance_km,
                 "data_mode": "demo",
             })
+
+            enrollment_events.append({
+                "student_id": student_id,
+                "school_id": school["id"],
+                "event_type": "transfer_in" if status == "transferred_in" else "initial_enrollment",
+                "event_date": enroll_date,
+                "grade_level": grade_level,
+                "data_mode": "demo",
+            })
+            if status == "dropped_out":
+                enrollment_events.append({
+                    "student_id": student_id,
+                    "school_id": school["id"],
+                    "event_type": "dropout",
+                    "event_date": (today - timedelta(days=random.randint(3, 25))).isoformat(),
+                    "grade_level": grade_level,
+                    "data_mode": "demo",
+                })
+
+            # Attendance correlated with latent risk_signal (no artificial perfection)
+            present_prob = max(0.30, min(0.95, 0.94 - risk_signal * 0.55))
+            absent_prob = max(0.03, min(0.60, 1.0 - present_prob - 0.06))
+            for day_idx, event_date in enumerate(attendance_dates):
+                # Recent days slightly worse for higher-risk students
+                recency_penalty = 0.08 if (day_idx < 4 and risk_signal > 0.6) else 0.0
+                p_abs = min(0.75, absent_prob + recency_penalty)
+                p_pres = max(0.20, 1.0 - p_abs - 0.07)
+                att_status = random.choices(
+                    ["present", "absent", "late", "excused"],
+                    [p_pres, p_abs, 0.04, 0.03],
+                )[0]
+                attendance.append({
+                    "student_id": student_id,
+                    "school_id": school["id"],
+                    "event_date": event_date,
+                    "status": att_status,
+                    "source": "synthetic",
+                    "data_mode": "demo",
+                })
+
+            # Academic outcomes correlated with risk_signal & school deprivation
+            base_score = 78.0 - risk_signal * 34.0
             for term_index, term_id in enumerate((previous_term, current_term)):
+                term_shift = (1.5 - risk_signal * 5.0) if term_index == 1 else 0.0
                 for subject_id in subjects:
-                    is_absent = random.random() < 0.03
-                    score = None if is_absent else round(
-                        min(100, max(0, random.gauss(66 + term_index * 2, 15))), 2
+                    is_exam_absent = random.random() < (0.02 + risk_signal * 0.08)
+                    score = None if is_exam_absent else round(
+                        min(100.0, max(10.0, random.gauss(base_score + term_shift, 10.5))), 2
                     )
                     grade = (
                         None if score is None else
@@ -238,21 +384,14 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                         "subject_id": subject_id,
                         "grade": grade,
                         "score": score,
-                        "is_absent": is_absent,
+                        "is_absent": is_exam_absent,
                         "data_mode": "demo",
                     })
-            for event_date in attendance_dates:
-                attendance.append({
-                    "student_id": student_id,
-                    "school_id": school["id"],
-                    "event_date": event_date,
-                    "status": random.choices(["present", "absent", "late", "excused"], [82, 10, 5, 3])[0],
-                    "source": "synthetic",
-                    "data_mode": "demo",
-                })
 
     batch_insert(client, "teachers", teachers)
+    batch_insert(client, "teacher_assignment_events", teacher_assignments)
     batch_insert(client, "students", students)
+    batch_insert(client, "enrollment_events", enrollment_events)
     batch_insert(client, "attendance_events", attendance)
     batch_insert(client, "academic_outcome_events", academic_outcomes)
 
@@ -260,7 +399,7 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
         f"Generated synthetic organization '{organization['name']}': "
         f"{len(schools)} schools, {len(teachers)} teachers, {len(students)} students, "
         f"{len(attendance)} attendance events, {len(academic_outcomes)} academic outcomes, "
-        f"{len(resource_events)} resource events"
+        f"{len(resource_events)} resource events, {len(quality_scores)} quality scores"
     )
 
 
