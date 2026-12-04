@@ -16,7 +16,7 @@ const ALGO_LABELS: Record<string, string> = {
 }
 
 function MetricBar({ value, max = 1, color = 'blue' }: { value: number; max?: number; color?: string }) {
-  const pct = Math.min((value / max) * 100, 100)
+  const pct = Math.max(0, Math.min((value / max) * 100, 100))
   return (
     <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
       <div
@@ -58,6 +58,7 @@ export default async function MonitoringPage() {
         <h3 className="text-white font-semibold text-sm">Active Models</h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {activeModels.map((model) => {
+            const isRegression = model.algorithm.includes('regressor')
             const acc = model.accuracy_score ?? 0
             const accColor = acc >= 0.75 ? 'green' : acc >= 0.5 ? 'amber' : 'red'
             return (
@@ -82,13 +83,13 @@ export default async function MonitoringPage() {
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
                         <span className="text-slate-500">
-                          {model.algorithm.includes('regressor') ? 'R² Score' : 'Accuracy'}
+                          {isRegression ? 'R² Score' : 'Accuracy'}
                         </span>
                         <span className={`font-medium ${accColor === 'green' ? 'text-emerald-400' : accColor === 'amber' ? 'text-amber-400' : 'text-red-400'}`}>
-                          {(model.accuracy_score * 100).toFixed(1)}%
+                          {isRegression ? acc.toFixed(2) : `${(acc * 100).toFixed(1)}%`}
                         </span>
                       </div>
-                      <MetricBar value={model.accuracy_score} color={accColor} />
+                      <MetricBar value={isRegression ? Math.max(acc, 0) : acc} color={accColor} />
                     </div>
                   )}
                   {model.f1_score !== null && (
@@ -184,7 +185,7 @@ export default async function MonitoringPage() {
         {driftLogs.length === 0 ? (
           <div className="p-8 text-center">
             <p className="text-slate-500 text-sm">No drift logs yet.</p>
-            <p className="text-slate-600 text-xs mt-1">Drift monitoring runs automatically after each inference cycle.</p>
+            <p className="text-slate-600 text-xs mt-1">The inference pipeline does not currently record drift metrics.</p>
           </div>
         ) : (
           <div className="divide-y divide-white/5">

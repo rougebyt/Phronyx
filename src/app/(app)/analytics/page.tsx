@@ -1,14 +1,46 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE, DATA_MODE_LABEL } from '@/config/data-mode'
 
+async function getAllStudentGenderRows(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const rows: Array<{ gender: string }> = []
+  const pageSize = 500
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('students')
+      .select('gender')
+      .eq('data_mode', DATA_MODE)
+      .range(from, from + pageSize - 1)
+
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data || data.length < pageSize) return rows
+  }
+}
+
+async function getAllRecommendationStatuses(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const rows: Array<{ status: string }> = []
+  const pageSize = 500
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('ai_recommendations')
+      .select('status')
+      .eq('data_mode', DATA_MODE)
+      .range(from, from + pageSize - 1)
+
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data || data.length < pageSize) return rows
+  }
+}
+
 export default async function AnalyticsPage() {
   const supabase = await createClient()
 
-  const [schools, teachers, students, recommendations] = await Promise.all([
+  const [schools, teachers, students, recommendationRows] = await Promise.all([
     supabase.from('schools').select('id, school_type, operational_status', { count: 'exact' }).eq('data_mode', DATA_MODE),
     supabase.from('teachers').select('id, gender, qualification_level', { count: 'exact' }).eq('data_mode', DATA_MODE),
-    supabase.from('students').select('id, gender, grade_level, enrollment_status', { count: 'exact' }).eq('data_mode', DATA_MODE),
-    supabase.from('ai_recommendations').select('id, status, score', { count: 'exact' }).eq('data_mode', DATA_MODE),
+    getAllStudentGenderRows(supabase),
+    getAllRecommendationStatuses(supabase),
   ])
 
   const genderCounts = (rows: Array<{ gender: string }>) => ({
@@ -17,9 +49,8 @@ export default async function AnalyticsPage() {
     notSpecified: rows.filter((row) => row.gender === 'not_specified').length,
   })
 
-  const studentGender = genderCounts((students.data ?? []) as Array<{ gender: string }>)
+  const studentGender = genderCounts(students)
   const teacherGender = genderCounts((teachers.data ?? []) as Array<{ gender: string }>)
-  const recommendationRows = recommendations.data ?? []
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -32,8 +63,8 @@ export default async function AnalyticsPage() {
         {[
           ['Schools', schools.count ?? 0, 'Institutions in the selected data mode'],
           ['Teachers', teachers.count ?? 0, 'Teachers in the selected data mode'],
-          ['Students', students.count ?? 0, 'Student records in the selected data mode'],
-          ['AI recommendations', recommendations.count ?? 0, 'Advisory records in the selected data mode'],
+          ['Students', students.length, 'Student records in the selected data mode'],
+          ['AI recommendations', recommendationRows.length, 'Advisory records in the selected data mode'],
         ].map(([label, value, description]) => (
           <div key={String(label)} className="rounded-2xl border border-white/5 bg-[#0d1117] p-5">
             <p className="text-3xl font-bold text-white tabular-nums">{value}</p>

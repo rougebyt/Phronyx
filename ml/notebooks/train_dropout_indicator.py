@@ -262,9 +262,7 @@ with open(meta_path, "w") as f:
     json.dump(meta, f, indent=2)
 
 # Register - clamp accuracy to [0, 1] for DB constraint
-sb.table("model_registry").delete().eq("model_name", MODEL_NAME).eq("model_version", MODEL_VERSION).execute()
-sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).execute()
-sb.table("model_registry").insert({
+sb.table("model_registry").upsert({
     "model_name":      MODEL_NAME,
     "model_version":   MODEL_VERSION,
     "description":     "XGBoost binary classifier predicting student dropout risk from attendance, academic, and school features.",
@@ -280,7 +278,8 @@ sb.table("model_registry").insert({
     "roc_auc":         round(max(0.0, min(1.0, roc_auc)), 4),
     "is_active":       True,
     "artifact_path":   str(model_path),
-}).execute()
+}, on_conflict="model_name,model_version,data_mode").execute()
+sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).eq("data_mode", DATA_MODE).neq("model_version", MODEL_VERSION).execute()
 
 print(f"\n✅ Training complete.")
 print(f"   Accuracy: {accuracy:.1%} | F1: {f1:.4f} | ROC AUC: {roc_auc:.4f}")

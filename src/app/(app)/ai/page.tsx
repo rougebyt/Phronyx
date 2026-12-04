@@ -12,6 +12,7 @@ const TABS = [
   { key: 'dropout',     label: 'Dropout Risk',         model: 'dropout_indicator',   entity: 'student' },
   { key: 'equity',      label: 'Equity Gap',            model: 'equity_gap_analyzer', entity: 'student' },
   { key: 'schools',     label: 'School Performance',    model: 'school_performance',  entity: 'school'  },
+  { key: 'teachers',    label: 'Teacher Demand',        model: 'teacher_demand_forecast', entity: 'school' },
   { key: 'resources',   label: 'Resource Allocation',   model: 'resource_allocation', entity: 'school'  },
 ]
 
@@ -144,12 +145,14 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
 
                   {/* Confidence + note */}
                   <div className="flex items-center gap-3 text-xs">
-                    <span className={`font-medium ${
-                      reco.confidence >= 0.75 ? 'text-emerald-400' :
-                      reco.confidence >= 0.50 ? 'text-amber-400' : 'text-red-400'
-                    }`}>
-                      {Math.round(reco.confidence * 100)}% confidence
-                    </span>
+                    {reco.completeness_at_inference != null && (
+                      <span className={`font-medium ${
+                        reco.completeness_at_inference >= 0.75 ? 'text-emerald-400' :
+                        reco.completeness_at_inference >= 0.50 ? 'text-amber-400' : 'text-red-400'
+                      }`}>
+                        {Math.round(reco.completeness_at_inference * 100)}% data completeness
+                      </span>
+                    )}
                     {reco.data_sufficiency_note && (
                       <span className="text-slate-600">· {reco.data_sufficiency_note}</span>
                     )}

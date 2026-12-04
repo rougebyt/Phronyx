@@ -67,6 +67,8 @@ if len(outcomes_df) > 0:
     pass_rates = outcomes_df.groupby("school_id")["passed"].mean().reset_index()
     pass_rates.columns = ["school_id", TARGET_COLUMN]
     school_df = school_df.merge(pass_rates, on="school_id", how="left")
+else:
+    school_df[TARGET_COLUMN] = np.nan
 
 # Fill missing pass rates with synthetic values derived from features
 missing_mask = school_df[TARGET_COLUMN].isna()
@@ -167,9 +169,7 @@ meta_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}_met
 with open(meta_path, "w") as f:
     json.dump(meta, f, indent=2)
 
-sb.table("model_registry").delete().eq("model_name", MODEL_NAME).eq("model_version", MODEL_VERSION).execute()
-sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).execute()
-sb.table("model_registry").insert({
+sb.table("model_registry").upsert({
     "model_name":      MODEL_NAME,
     "model_version":   MODEL_VERSION,
     "description":     "XGBoost regressor predicting school-level exam pass rates from aggregate features.",
@@ -183,6 +183,7 @@ sb.table("model_registry").insert({
     "accuracy_score":  r2_clamped,
     "is_active":       True,
     "artifact_path":   str(model_path),
-}).execute()
+}, on_conflict="model_name,model_version,data_mode").execute()
+sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).eq("data_mode", DATA_MODE).neq("model_version", MODEL_VERSION).execute()
 
 print(f"\n✅ Training complete. MAE: {mae:.4f} | R²: {r2:.4f}")

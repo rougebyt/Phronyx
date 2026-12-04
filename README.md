@@ -32,7 +32,7 @@ Synthetic demo data is clearly separated from operational data. AI outputs are a
 - `src/config` - navigation and data-mode configuration
 - `supabase/migrations` - reconstructive database bootstrap
 - `ml/notebooks` - synthetic generation, training, and inference
-- `ml/artifacts` - versioned demo model artifacts and metadata
+- `ml/artifacts` - locally generated model artifacts and metadata (ignored by Git)
 - `docs` - architecture and setup documentation
 
 ## Prerequisites
@@ -123,11 +123,18 @@ When creating a fork:
 
 For a private deployment, use Vercel environment variables and a private Supabase project. For a local fork, copy `.env.example` to `.env.local` and use the local or hosted Supabase keys described below.
 
+Create the Python environment used by the setup and ML scripts:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r ml/requirements.txt
+```
+
 ## Initial Administrator and Demo Setup
 
 A fresh database has no application users. After applying the migrations:
 
-1. Run `python3 ml/notebooks/bootstrap_admin.py` to create one temporary super-administrator.
+1. Run `.venv/bin/python ml/notebooks/bootstrap_admin.py` to create one temporary super-administrator.
 2. Sign in with the printed credentials.
 3. `/setup` requires a new name, email, and password before normal application routes become available.
 4. Run the synthetic data generator.
@@ -140,33 +147,34 @@ The bootstrap command refuses to create a second super-administrator, and public
 Edit `ml/hierarchy.example.json`, which defines organization and hierarchy labels. Run:
 
 ```bash
-python3 -m pip install -r ml/requirements.txt
-python3 ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json
+.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json
 ```
 
 Repeatable generation is seeded. To remove only demo organizations and demo-mode records:
 
 ```bash
-python3 ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json --reset-demo
+.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json --reset-demo
 ```
 
 The reset option does not select operational records. Demo hierarchy names use `demo-*` organization codes.
 
 ## ML Workflows
 
-Install ML dependencies and train all available demo models:
+Train all available demo models using the same environment:
 
 ```bash
-python3 ml/notebooks/train_all.py
+.venv/bin/python ml/notebooks/train_all.py
 ```
 
-Run inference:
+Training writes `.joblib` models and paired metadata JSON files to `ml/artifacts/`. These generated files are not committed, so a fresh checkout needs model training before inference. Training also registers each model and its local artifact path in Supabase.
+
+Run inference from an environment where the registered model artifact paths are available:
 
 ```bash
-python3 ml/notebooks/run_inference.py --help
+.venv/bin/python ml/notebooks/run_inference.py --model equity_gap_analyzer --dry-run
 ```
 
-Model artifacts are synthetic or proxy demos unless explicitly replaced with verified production data. Do not present bundled metrics as production validation. See [ML pipeline documentation](docs/ML_PIPELINE.md).
+Models trained with the demo workflows use synthetic or proxy data unless explicitly replaced with verified production data. Do not present their metrics as production validation. See [ML pipeline documentation](docs/ML_PIPELINE.md).
 
 ## Storage
 
@@ -178,8 +186,8 @@ The public template can be deployed to Vercel with the following separation:
 
 - Vercel hosts the Next.js application.
 - Supabase hosts authentication, Postgres, RLS, and Storage.
-- Synthetic or trained model files can remain in `ml/artifacts/` for a repository-based demo.
-- Python training and offline inference should run locally or in CI, not in Vercel request handlers.
+- Generated model files are ignored by Git. Make them available to the environment running inference; the registered artifact paths must resolve there.
+- Python training and offline inference should run locally or in a worker/CI environment, not in Vercel request handlers.
 - Real data and organization-specific model artifacts should stay in a private repository or private object storage.
 
 Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_DATA_MODE` in the Vercel project. `SUPABASE_SERVICE_ROLE_KEY` must never be added to browser-exposed or public environment variables.

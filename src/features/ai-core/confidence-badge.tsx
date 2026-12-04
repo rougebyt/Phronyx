@@ -13,9 +13,9 @@ export function ConfidenceBadge({ confidence, note, score, band_low, band_high }
     confidence >= 0.30 ? 'low' : 'insufficient'
 
   const config = {
-    high:         { label: 'High Confidence',        color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20' },
-    medium:       { label: 'Medium Confidence',      color: 'text-amber-400',   bg: 'bg-amber-500/10',   border: 'border-amber-500/20'   },
-    low:          { label: 'Low Confidence',          color: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/20'     },
+    high:         { label: 'High Data Completeness', color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20' },
+    medium:       { label: 'Medium Data Completeness', color: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/20' },
+    low:          { label: 'Low Data Completeness', color: 'text-red-400', bg: 'bg-red-500/10', border: 'border-red-500/20' },
     insufficient: { label: 'Insufficient Data',       color: 'text-slate-500',   bg: 'bg-white/5',        border: 'border-white/10'       },
   }[level]
 
@@ -23,7 +23,7 @@ export function ConfidenceBadge({ confidence, note, score, band_low, band_high }
     <div className={`rounded-xl border ${config.border} ${config.bg} p-3 space-y-2`}>
       <div className="flex items-center justify-between">
         <span className={`text-xs font-medium ${config.color}`}>{config.label}</span>
-        <span className={`text-xs tabular-nums ${config.color}`}>{Math.round(confidence * 100)}%</span>
+        <span className={`text-xs tabular-nums ${config.color}`}>{Math.round(confidence * 100)}% complete</span>
       </div>
 
       {/* Score with band */}

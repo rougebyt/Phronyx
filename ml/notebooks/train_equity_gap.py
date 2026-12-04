@@ -101,6 +101,13 @@ for col in FEATURE_COLUMNS:
 X = df[FEATURE_COLUMNS].copy()
 y = df[TARGET_COLUMN].copy()
 
+class_counts = y.value_counts()
+if len(class_counts) != 2 or class_counts.min() < 5:
+    raise SystemExit(
+        "Equity training needs at least 5 examples in each class. "
+        "Regenerate demo data with the current generator or provide labeled data."
+    )
+
 # ── Train ─────────────────────────────────────────────────────
 print("\n[4/5] Training XGBoost classifier...")
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
@@ -111,7 +118,7 @@ model = xgb.XGBClassifier(
     n_estimators=200, max_depth=5, learning_rate=0.05,
     subsample=0.8, colsample_bytree=0.8,
     scale_pos_weight=scale_pos_weight,
-    use_label_encoder=False, eval_metric="logloss",
+    eval_metric="logloss",
     random_state=42, n_jobs=-1,
 )
 model.fit(X_train, y_train, eval_set=[(X_test, y_test)], verbose=False)
@@ -173,9 +180,7 @@ meta_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}_met
 with open(meta_path, "w") as f:
     json.dump(meta, f, indent=2)
 
-sb.table("model_registry").delete().eq("model_name", MODEL_NAME).eq("model_version", MODEL_VERSION).execute()
-sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).execute()
-sb.table("model_registry").insert({
+sb.table("model_registry").upsert({
     "model_name":      MODEL_NAME,
     "model_version":   MODEL_VERSION,
     "description":     "XGBoost classifier identifying underserved students across gender, distance, and resource dimensions.",
@@ -191,6 +196,7 @@ sb.table("model_registry").insert({
     "roc_auc":         round(roc_auc, 4),
     "is_active":       True,
     "artifact_path":   str(model_path),
-}).execute()
+}, on_conflict="model_name,model_version,data_mode").execute()
+sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).eq("data_mode", DATA_MODE).neq("model_version", MODEL_VERSION).execute()
 
 print(f"\n✅ Training complete. Accuracy: {accuracy:.1%} | ROC AUC: {roc_auc:.4f}")

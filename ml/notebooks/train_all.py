@@ -89,4 +89,4 @@ if failed:
     sys.exit(1)
 else:
     print("\n✅ All models trained and registered successfully.")
-    print("   Next: Run inference via Edge Functions or locally.")
+    print("   Next: Run inference locally with run_inference.py.")

@@ -139,28 +139,19 @@ export default async function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6">
-          <h3 className="text-white font-semibold text-sm mb-4">Data Pipeline Status</h3>
+          <h3 className="text-white font-semibold text-sm mb-2">Data Pipeline Status</h3>
+          <p className="text-slate-600 text-xs mb-4">Live health checks are not configured; these components are not currently monitored.</p>
           <div className="space-y-3">
             {[
-              { label: 'Core entity contracts', status: 'healthy' },
-              { label: 'Event stream ingestion', status: 'healthy' },
-              { label: 'Feature view refresh', status: 'healthy' },
-              { label: 'AI model inference', status: 'healthy' },
-              { label: 'Drift monitoring', status: 'healthy' },
+              { label: 'Core entity contracts', status: 'not monitored' },
+              { label: 'Event stream ingestion', status: 'not monitored' },
+              { label: 'Feature view availability', status: 'not monitored' },
+              { label: 'AI model inference', status: 'not monitored' },
+              { label: 'Drift monitoring', status: 'not monitored' },
             ].map((item) => (
               <div key={item.label} className="flex items-center justify-between py-1">
                 <span className="text-slate-400 text-sm">{item.label}</span>
-                <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${
-                  item.status === 'healthy' ? 'bg-emerald-500/10 text-emerald-400' :
-                  item.status === 'pending' ? 'bg-amber-500/10 text-amber-400' :
-                  'bg-white/5 text-slate-500'
-                }`}>
-                  <div className={`w-1 h-1 rounded-full ${
-                    item.status === 'healthy' ? 'bg-emerald-400' :
-                    item.status === 'pending' ? 'bg-amber-400' : 'bg-slate-600'
-                  }`} />
-                  {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-                </span>
+                <span className="text-slate-600 text-xs">{item.status}</span>
               </div>
             ))}
           </div>

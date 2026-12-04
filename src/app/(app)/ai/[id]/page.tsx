@@ -146,13 +146,15 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
                   Range: {reco.confidence_band_low.toFixed(0)}-{reco.confidence_band_high.toFixed(0)}
                 </p>
               )}
-              <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
-                reco.confidence >= 0.75 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
-                reco.confidence >= 0.50 ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' :
-                'bg-red-500/10 border-red-500/20 text-red-400'
-              }`}>
-                {Math.round(reco.confidence * 100)}% confidence
-              </div>
+              {reco.completeness_at_inference != null && (
+                <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
+                  reco.completeness_at_inference >= 0.75 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
+                  reco.completeness_at_inference >= 0.50 ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' :
+                  'bg-red-500/10 border-red-500/20 text-red-400'
+                }`}>
+                  {Math.round(reco.completeness_at_inference * 100)}% data completeness
+                </div>
+              )}
             </div>
             {reco.data_sufficiency_note && (
               <div className="w-full bg-amber-500/5 border border-amber-500/15 rounded-xl px-3 py-2">

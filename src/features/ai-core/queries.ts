@@ -35,7 +35,6 @@ interface AiSummaryRow {
   score: number
   status: string
   model_id: string
-  model_registry: { model_name: string } | null
 }
 
 interface EnrichedRecommendation {
@@ -75,31 +74,43 @@ export interface AiInsightsSummary {
 export async function getAiInsightsSummary(): Promise<AiInsightsSummary> {
   const supabase = await createClient()
 
-  const { data, error } = await supabase
-    .from('ai_recommendations')
-    .select('entity_type, score, status, model_id, model_registry!inner(model_name)')
-    .eq('data_mode', DATA_MODE)
-    .eq('status', 'pending_review')
+  const rows: AiSummaryRow[] = []
+  const pageSize = 500
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('ai_recommendations')
+      .select('entity_type, score, status, model_id')
+      .eq('data_mode', DATA_MODE)
+      .eq('status', 'pending_review')
+      .order('generated_at', { ascending: false })
+      .range(from, from + pageSize - 1)
 
-  if (error || !data) {
-    return {
-      total_pending: 0,
-      high_risk_students: 0,
-      underserved_students: 0,
-      high_priority_schools: 0,
-      low_performing_schools: 0,
-    }
+    if (error) throw new Error(error.message)
+    rows.push(...((data ?? []) as AiSummaryRow[]))
+    if (!data || data.length < pageSize) break
   }
 
-  const rows = data as unknown as AiSummaryRow[]
-  const dropout = rows.filter((row) => row.model_registry?.model_name === 'dropout_indicator')
-  const equity = rows.filter((row) => row.model_registry?.model_name === 'equity_gap_analyzer')
-  const resource = rows.filter((row) => row.model_registry?.model_name === 'resource_allocation')
-  const performance = rows.filter((row) => row.model_registry?.model_name === 'school_performance')
+  const modelIds = [...new Set(rows.map((row) => row.model_id))]
+  const { data: models, error: modelError } = modelIds.length > 0
+    ? await supabase
+        .from('model_registry')
+        .select('id, model_name')
+        .in('id', modelIds)
+        .eq('data_mode', DATA_MODE)
+    : { data: [], error: null }
+
+  if (modelError) throw new Error(modelError.message)
+
+  const modelNames = new Map((models ?? []).map((model) => [model.id, model.model_name]))
+  const rowsForModel = (modelName: string) => rows.filter((row) => modelNames.get(row.model_id) === modelName)
+  const dropout = rowsForModel('dropout_indicator')
+  const equity = rowsForModel('equity_gap_analyzer')
+  const resource = rowsForModel('resource_allocation')
+  const performance = rowsForModel('school_performance')
 
   return {
     total_pending: rows.length,
-    high_risk_students: dropout.filter((row) => row.score >= 60).length,
+    high_risk_students: dropout.filter((row) => row.score >= 70).length,
     underserved_students: equity.filter((row) => row.score >= 50).length,
     high_priority_schools: resource.filter((row) => row.score >= 60).length,
     low_performing_schools: performance.filter((row) => row.score < 60).length,
@@ -125,6 +136,7 @@ export async function getRecommendationsByModel(
     .from('model_registry')
     .select('id, model_name, model_version')
     .eq('model_name', model_name)
+    .eq('data_mode', DATA_MODE)
     .eq('is_active', true)
     .single()
 

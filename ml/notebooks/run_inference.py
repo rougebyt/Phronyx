@@ -107,7 +107,12 @@ def load_model(sb, model_name: str):
         return None, None
 
     meta = result.data[0]
-    artifact_path = Path(meta["artifact_path"])
+    registered_artifact_path = meta.get("artifact_path")
+    if not registered_artifact_path:
+        print(f"      ⚠️  No artifact path registered for '{model_name}' - skipping")
+        return None, None
+
+    artifact_path = Path(registered_artifact_path)
 
     if not artifact_path.exists():
         print(f"      ⚠️  Artifact not found: {artifact_path} - skipping")
@@ -283,6 +288,72 @@ def run_school_performance_inference(sb, dry_run: bool = False):
     return len(recommendations)
 
 
+def run_teacher_demand_inference(sb, dry_run: bool = False):
+    """Run Teacher Demand Forecast on all active schools."""
+    print("\n[Teacher Demand Forecast]")
+
+    model, meta = load_model(sb, "teacher_demand_forecast")
+    if model is None:
+        return 0
+
+    feature_cols = meta["feature_columns"]
+    result = sb.table("mv_school_aggregate_features") \
+        .select("*") \
+        .eq("data_mode", DATA_MODE) \
+        .execute()
+    df = pd.DataFrame(result.data)
+    print(f"      Schools to score: {len(df)}")
+
+    for col in ["has_electricity", "has_water"]:
+        df[col] = df[col].map({True: 1, False: 0, None: 0.5}).fillna(0.5)
+    for col in feature_cols:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+        else:
+            df[col] = 0
+
+    X = df[feature_cols].fillna(0)
+    scores = np.clip(model.predict(X), 0, 100).round(2)
+    shap_values = shap.TreeExplainer(model).shap_values(X)
+
+    expires_at = (datetime.utcnow() + timedelta(days=30)).isoformat()
+    recommendations = []
+    for index, row in df.iterrows():
+        recommendations.append({
+            "model_id": meta["id"],
+            "entity_type": "school",
+            "entity_id": str(row["school_id"]),
+            "score": float(scores[index]),
+            "confidence": 0.70,
+            "confidence_band_low": float(max(0, scores[index] - 10)),
+            "confidence_band_high": float(min(100, scores[index] + 10)),
+            "shap_drivers": get_shap_drivers(shap_values[index], feature_cols),
+            "data_sufficiency_note": None,
+            "completeness_at_inference": 0.75,
+            "raw_output": {"predicted_shortage_score": float(scores[index])},
+            "status": "pending_review",
+            "expires_at": expires_at,
+            "data_mode": DATA_MODE,
+        })
+
+    if dry_run:
+        print(f"      [DRY RUN] Would insert {len(recommendations)} recommendations")
+        print(f"      High shortage schools (score >= 60): {sum(r['score'] >= 60 for r in recommendations)}")
+        return len(recommendations)
+
+    sb.table("ai_recommendations") \
+        .delete() \
+        .eq("model_id", meta["id"]) \
+        .eq("status", "pending_review") \
+        .execute()
+
+    for index in range(0, len(recommendations), BATCH_SIZE):
+        sb.table("ai_recommendations").insert(recommendations[index:index + BATCH_SIZE]).execute()
+
+    print(f"      ✅ Inserted {len(recommendations)} recommendations")
+    return len(recommendations)
+
+
 def run_equity_gap_inference(sb, dry_run: bool = False):
     """Run Equity Gap Analyzer on all enrolled students."""
     print("\n[Equity Gap Analyzer]")
@@ -452,7 +523,8 @@ def main():
     parser = argparse.ArgumentParser(description="Education Platform Inference Pipeline")
     parser.add_argument("--model", type=str, default="all",
                         choices=["all", "dropout_indicator", "school_performance",
-                                 "equity_gap_analyzer", "resource_allocation"],
+                                 "equity_gap_analyzer", "resource_allocation",
+                                 "teacher_demand_forecast"],
                         help="Which model to run inference for")
     parser.add_argument("--dry-run", action="store_true",
                         help="Run without writing to database")
@@ -468,6 +540,7 @@ def main():
     runners = {
         "dropout_indicator":    run_dropout_inference,
         "school_performance":   run_school_performance_inference,
+        "teacher_demand_forecast": run_teacher_demand_inference,
         "equity_gap_analyzer":  run_equity_gap_inference,
         "resource_allocation":  run_resource_allocation_inference,
     }

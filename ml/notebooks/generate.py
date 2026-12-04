@@ -6,6 +6,7 @@ import os
 import random
 import time
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -117,10 +118,12 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
 
     schools = []
     school_ids = []
+    resource_events = []
     for unit_index, unit_id in enumerate(leaf_units):
         for school_index in range(cfg["schools_per_leaf"]):
             school_id = str(uuid.uuid4())
             school_ids.append(school_id)
+            textbook_delivery = random.randint(120, 900)
             schools.append({
                 "id": school_id,
                 "unit_id": unit_id,
@@ -136,11 +139,45 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                 "has_latrine": random.random() > 0.10,
                 "data_mode": "demo",
             })
+            resource_events.extend([
+                {
+                    "school_id": school_id,
+                    "resource_type": "textbook",
+                    "event_type": "delivery",
+                    "quantity": textbook_delivery,
+                    "unit": "books",
+                    "event_date": (date.today() - timedelta(days=25)).isoformat(),
+                    "data_mode": "demo",
+                },
+                {
+                    "school_id": school_id,
+                    "resource_type": "textbook",
+                    "event_type": "issue",
+                    "quantity": random.randint(5, min(100, textbook_delivery)),
+                    "unit": "books",
+                    "event_date": (date.today() - timedelta(days=3)).isoformat(),
+                    "data_mode": "demo",
+                },
+            ])
     batch_insert(client, "schools", schools)
+    batch_insert(client, "resource_events", resource_events)
 
     teachers = []
     students = []
     attendance = []
+    academic_outcomes = []
+    today = date.today()
+    attendance_dates = [
+        (today - timedelta(days=days_ago)).isoformat()
+        for days_ago in (1, 8, 15, 22)
+    ]
+    current_term_number = (today.month - 1) // 4 + 1
+    current_term = f"{today.year}-T{current_term_number}"
+    previous_term = (
+        f"{today.year - 1}-T3" if current_term_number == 1
+        else f"{today.year}-T{current_term_number - 1}"
+    )
+    subjects = ["mathematics", "language", "science"]
     for school in schools:
         teacher_count = random.randint(8, 25)
         school_teachers = []
@@ -175,11 +212,35 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                 "distance_to_school_km": round(random.uniform(0.2, 18.0), 2),
                 "data_mode": "demo",
             })
-            for day in (1, 8, 15, 22):
+            for term_index, term_id in enumerate((previous_term, current_term)):
+                for subject_id in subjects:
+                    is_absent = random.random() < 0.03
+                    score = None if is_absent else round(
+                        min(100, max(0, random.gauss(66 + term_index * 2, 15))), 2
+                    )
+                    grade = (
+                        None if score is None else
+                        "A" if score >= 80 else
+                        "B" if score >= 70 else
+                        "C" if score >= 60 else
+                        "D" if score >= 50 else
+                        "F"
+                    )
+                    academic_outcomes.append({
+                        "student_id": student_id,
+                        "school_id": school["id"],
+                        "term_id": term_id,
+                        "subject_id": subject_id,
+                        "grade": grade,
+                        "score": score,
+                        "is_absent": is_absent,
+                        "data_mode": "demo",
+                    })
+            for event_date in attendance_dates:
                 attendance.append({
                     "student_id": student_id,
                     "school_id": school["id"],
-                    "event_date": f"2024-10-{day:02d}",
+                    "event_date": event_date,
                     "status": random.choices(["present", "absent", "late", "excused"], [82, 10, 5, 3])[0],
                     "source": "synthetic",
                     "data_mode": "demo",
@@ -188,8 +249,14 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
     batch_insert(client, "teachers", teachers)
     batch_insert(client, "students", students)
     batch_insert(client, "attendance_events", attendance)
+    batch_insert(client, "academic_outcome_events", academic_outcomes)
 
-    print(f"Generated synthetic organization '{organization['name']}': {len(schools)} schools, {len(teachers)} teachers, {len(students)} students")
+    print(
+        f"Generated synthetic organization '{organization['name']}': "
+        f"{len(schools)} schools, {len(teachers)} teachers, {len(students)} students, "
+        f"{len(attendance)} attendance events, {len(academic_outcomes)} academic outcomes, "
+        f"{len(resource_events)} resource events"
+    )
 
 
 def main() -> None:

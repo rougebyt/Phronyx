@@ -58,36 +58,55 @@ export async function getModelMetrics() {
 export async function getBiasSnapshot() {
   const supabase = await createClient()
 
-  // Get equity gap scores disaggregated by gender
-  const { data: equityModels } = await supabase
+  const { data: equityModel, error: modelError } = await supabase
     .from('model_registry')
     .select('id')
     .eq('model_name', 'equity_gap_analyzer')
     .eq('data_mode', DATA_MODE)
-    .limit(1)
+    .eq('is_active', true)
+    .maybeSingle()
 
-  const modelId = equityModels?.[0]?.id
-  const { data: recos } = modelId
-    ? await supabase
-        .from('ai_recommendations')
-        .select('score, entity_id')
-        .eq('data_mode', DATA_MODE)
-        .eq('model_id', modelId)
-        .limit(2000)
-    : { data: null }
-
-  if (!recos || recos.length === 0) {
-    return { female_avg: null, male_avg: null, gap: null, total_analyzed: 0 }
+  if (modelError) throw new Error(modelError.message)
+  if (!equityModel) {
+    return { female_avg: null, male_avg: null, gap: null, total_analyzed: 0, female_count: 0, male_count: 0 }
   }
 
-  // Pull student genders for these entity IDs
-  const entityIds = recos.map((r) => r.entity_id)
-  const { data: students } = await supabase
-    .from('students')
-    .select('id, gender')
-    .in('id', entityIds)
+  const pageSize = 500
+  const recos: Array<{ score: number; entity_id: string }> = []
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('ai_recommendations')
+      .select('score, entity_id')
+      .eq('data_mode', DATA_MODE)
+      .eq('model_id', equityModel.id)
+      .eq('status', 'pending_review')
+      .order('generated_at', { ascending: false })
+      .range(from, from + pageSize - 1)
 
-  const genderMap = Object.fromEntries((students ?? []).map((s) => [s.id, s.gender]))
+    if (error) throw new Error(error.message)
+    recos.push(...(data ?? []))
+    if (!data || data.length < pageSize) break
+  }
+
+  if (recos.length === 0) {
+    return { female_avg: null, male_avg: null, gap: null, total_analyzed: 0, female_count: 0, male_count: 0 }
+  }
+
+  const entityIds = [...new Set(recos.map((r) => r.entity_id))]
+  const students = [] as Array<{ id: string; gender: string }>
+  const idBatchSize = 100
+  for (let from = 0; from < entityIds.length; from += idBatchSize) {
+    const { data, error } = await supabase
+      .from('students')
+      .select('id, gender')
+      .eq('data_mode', DATA_MODE)
+      .in('id', entityIds.slice(from, from + idBatchSize))
+
+    if (error) throw new Error(error.message)
+    students.push(...(data ?? []))
+  }
+
+  const genderMap = Object.fromEntries(students.map((s) => [s.id, s.gender]))
 
   const femaleScores = recos
     .filter((r) => genderMap[r.entity_id] === 'female')
@@ -104,9 +123,9 @@ export async function getBiasSnapshot() {
   const gap        = female_avg !== null && male_avg !== null ? female_avg - male_avg : null
 
   return {
-    female_avg: female_avg ? Math.round(female_avg * 10) / 10 : null,
-    male_avg:   male_avg   ? Math.round(male_avg   * 10) / 10 : null,
-    gap:        gap        ? Math.round(gap         * 10) / 10 : null,
+    female_avg: female_avg === null ? null : Math.round(female_avg * 10) / 10,
+    male_avg:   male_avg === null ? null : Math.round(male_avg * 10) / 10,
+    gap:        gap === null ? null : Math.round(gap * 10) / 10,
     total_analyzed: recos.length,
     female_count: femaleScores.length,
     male_count:   maleScores.length,

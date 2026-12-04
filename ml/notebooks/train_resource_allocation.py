@@ -164,9 +164,7 @@ meta_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}_met
 with open(meta_path, "w") as f:
     json.dump(meta, f, indent=2)
 
-sb.table("model_registry").delete().eq("model_name", MODEL_NAME).eq("model_version", MODEL_VERSION).execute()
-sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).execute()
-sb.table("model_registry").insert({
+sb.table("model_registry").upsert({
     "model_name":      MODEL_NAME,
     "model_version":   MODEL_VERSION,
     "description":     "Random Forest regressor scoring schools by resource allocation urgency based on textbook stock, teacher ratios, and facilities.",
@@ -180,6 +178,7 @@ sb.table("model_registry").insert({
     "accuracy_score":  round(r2, 4),
     "is_active":       True,
     "artifact_path":   str(model_path),
-}).execute()
+}, on_conflict="model_name,model_version,data_mode").execute()
+sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).eq("data_mode", DATA_MODE).neq("model_version", MODEL_VERSION).execute()
 
 print(f"\n✅ Training complete. MAE: {mae:.4f} | R²: {r2:.4f}")
