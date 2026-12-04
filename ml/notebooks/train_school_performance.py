@@ -18,6 +18,7 @@ import xgboost as xgb
 from sklearn.model_selection import train_test_split, cross_val_score, KFold
 from sklearn.metrics import mean_absolute_error, r2_score, mean_squared_error
 from supabase import create_client
+from db_utils import fetch_all_rows
 
 load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
 
@@ -57,11 +58,14 @@ school_df = pd.DataFrame(result.data)
 print(f"      Loaded {len(school_df)} school rows")
 
 print("\n[2/5] Computing school-level pass rates...")
-outcomes_result = sb.table("academic_outcome_events").select(
-    "school_id, score"
-).eq("data_mode", DATA_MODE).not_.is_("score", "null").execute()
+outcome_rows = fetch_all_rows(
+    sb,
+    "academic_outcome_events",
+    columns="school_id, score",
+    configure_query=lambda q: q.eq("data_mode", DATA_MODE).not_.is_("score", "null"),
+)
 
-outcomes_df = pd.DataFrame(outcomes_result.data)
+outcomes_df = pd.DataFrame(outcome_rows)
 if len(outcomes_df) > 0:
     outcomes_df["passed"] = outcomes_df["score"] >= 50
     pass_rates = outcomes_df.groupby("school_id")["passed"].mean().reset_index()

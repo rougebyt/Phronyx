@@ -230,6 +230,33 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
               </div>
             </div>
           )}
+          <div className="divide-y divide-white/5 pt-2 border-t border-white/5">
+            {academic.outcomes.slice(0, 6).map((outcome) => (
+              <div key={outcome.id} className="py-2 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-300 capitalize font-medium">{outcome.subject_id}</span>
+                  <span className="text-slate-600">· {outcome.term_id}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  {outcome.is_absent ? (
+                    <span className="text-amber-400">Absent</span>
+                  ) : (
+                    <>
+                      <span className={`font-medium tabular-nums ${
+                        (outcome.score ?? 0) >= 75 ? 'text-emerald-400' :
+                        (outcome.score ?? 0) >= 50 ? 'text-slate-200' : 'text-red-400'
+                      }`}>
+                        {outcome.score != null ? `${outcome.score.toFixed(1)}%` : 'N/A'}
+                      </span>
+                      {outcome.grade && (
+                        <span className="px-1.5 py-0.5 rounded bg-white/5 text-slate-400">{outcome.grade}</span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -267,8 +294,8 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
                     <p className="text-white text-sm">
                       {ENROLLMENT_EVENT_LABELS[event.event_type] ?? event.event_type}
                     </p>
-                    {event.reason && (
-                      <p className="text-slate-500 text-xs mt-0.5">{event.reason}</p>
+                    {event.grade_level != null && (
+                      <p className="text-slate-500 text-xs mt-0.5">Grade {event.grade_level}</p>
                     )}
                   </div>
                   <p className="text-slate-500 text-xs shrink-0">

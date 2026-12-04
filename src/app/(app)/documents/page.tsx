@@ -1,6 +1,7 @@
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { listDocuments, formatFileSize, getFileIcon } from '@/features/documents/queries'
 import { DocumentUploader } from '@/features/documents/document-uploader'
+import { DocumentDeleteButton } from '@/features/documents/document-delete-button'
 
 interface DocumentsPageProps {
 
@@ -89,15 +90,18 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
                             : 'N/A'}
                         </p>
                       </div>
-                      <a
-                        href={`/documents/download?school_id=${selectedSchoolId}&file=${encodeURIComponent(doc.name)}`}
-                        className="flex items-center gap-1.5 text-blue-400 hover:text-blue-300 text-xs transition-colors shrink-0"
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5">
-                          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-                        </svg>
-                        Download
-                      </a>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <a
+                          href={`/documents/download?school_id=${selectedSchoolId}&file=${encodeURIComponent(doc.name)}`}
+                          className="flex items-center gap-1.5 text-blue-400 hover:text-blue-300 text-xs transition-colors"
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5">
+                            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                          </svg>
+                          Download
+                        </a>
+                        <DocumentDeleteButton schoolId={selectedSchoolId} filename={doc.name} />
+                      </div>
                     </div>
                   )
                 })}

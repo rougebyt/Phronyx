@@ -138,7 +138,7 @@ export async function getRecommendationsByModel(
     .eq('model_name', model_name)
     .eq('data_mode', DATA_MODE)
     .eq('is_active', true)
-    .single()
+    .maybeSingle()
 
   if (!model) return { data: [], count: 0, page, page_size }
 
@@ -225,6 +225,7 @@ export async function getRecommendationById(id: string) {
       model_registry (model_name, model_version, description, algorithm)
     `)
     .eq('id', id)
+    .eq('data_mode', DATA_MODE)
     .single()
 
   if (error) throw new Error(error.message)

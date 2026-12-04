@@ -29,7 +29,8 @@ export async function getGovernanceSummary() {
       .eq('status', 'pending_review'),
     supabase
       .from('ai_decision_logs')
-      .select('decision'),
+      .select('decision, ai_recommendations!inner(data_mode)')
+      .eq('ai_recommendations.data_mode', DATA_MODE),
   ])
 
   const logs = decisions.data ?? []
@@ -104,11 +105,12 @@ export async function getAuditLog(page = 1, page_size = 20) {
     .select(`
       *,
       user_profiles!decided_by (full_name, role),
-      ai_recommendations!recommendation_id (
-        entity_type, entity_id, score,
+      ai_recommendations!inner (
+        entity_type, entity_id, score, data_mode,
         model_registry (model_name)
       )
     `, { count: 'exact' })
+    .eq('ai_recommendations.data_mode', DATA_MODE)
     .order('decided_at', { ascending: false })
     .range(from, to)
 

@@ -6,6 +6,7 @@ import {
   getGradeLevelsForSchool,
 } from '@/features/attendance/queries'
 import { AttendanceRecorder } from '@/features/attendance/attendance-recorder'
+import { AttendanceClassSelector } from '@/features/attendance/attendance-class-selector'
 
 interface AttendancePageProps {
 
@@ -61,56 +62,14 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
       </div>
 
       {/* School / Grade / Date selector */}
-      <form method="GET" className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-4">
-        <p className="text-white font-semibold text-sm">Select Class</p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="space-y-1.5">
-            <label className="text-slate-500 text-xs font-medium uppercase tracking-wider">School</label>
-            <select
-              name="school_id"
-              defaultValue={selectedSchoolId}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50 transition-all"
-            >
-              <option value="">Select school...</option>
-              {schools.map((school) => (
-                <option key={school.id} value={school.id}>{school.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-slate-500 text-xs font-medium uppercase tracking-wider">Grade</label>
-            <select
-              name="grade"
-              defaultValue={sp.grade ?? ''}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50 transition-all disabled:opacity-40"
-              disabled={gradeLevels.length === 0}
-            >
-              <option value="">Select grade...</option>
-              {gradeLevels.map((g) => (
-                <option key={g} value={String(g)}>Grade {g}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-slate-500 text-xs font-medium uppercase tracking-wider">Date</label>
-            <input
-              type="date"
-              name="date"
-              defaultValue={selectedDate}
-              max={todayDate()}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50 transition-all"
-            />
-          </div>
-        </div>
-        <button
-          type="submit"
-          className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors"
-        >
-          Load Class
-        </button>
-      </form>
+      <AttendanceClassSelector
+        schools={schools}
+        selectedSchoolId={selectedSchoolId}
+        selectedGrade={sp.grade ?? ''}
+        selectedDate={selectedDate}
+        gradeLevels={gradeLevels}
+        todayDate={todayDate()}
+      />
 
       {/* Already recorded notice */}
       {alreadyRecorded && (
@@ -127,13 +86,13 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
       {/* Recorder */}
       {selectedSchoolId && selectedGrade && selectedSchool && (
         <AttendanceRecorder
+          key={`${selectedSchoolId}-${selectedGrade}-${selectedDate}`}
           school_id={selectedSchoolId}
           school_name={selectedSchool.name}
           grade_level={selectedGrade}
           event_date={selectedDate}
           students={students}
           existing={existing}
-          
         />
       )}
 

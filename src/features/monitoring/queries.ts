@@ -48,7 +48,8 @@ export async function getModelMetrics() {
   const { data, error } = await supabase
     .from('model_metrics')
     .select('*, model_registry!inner(model_name, is_active)')
-    .order('recorded_at', { ascending: false })
+    .eq('data_mode', DATA_MODE)
+    .order('measured_at', { ascending: false })
     .limit(100)
 
   if (error) throw new Error(error.message)

@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from faker import Faker
 import jwt
 from supabase import create_client
+from db_utils import fetch_all_rows
 
 SEED = 42
 SCALE_CONFIG = {
@@ -88,11 +89,15 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
 
 def reset_demo(client) -> None:
     """Delete synthetic rows only. Operational rows are excluded or never selected."""
-    demo_recommendations = client.table("ai_recommendations").select("id").eq("data_mode", "demo").execute().data
+    demo_recommendations = fetch_all_rows(
+        client,
+        "ai_recommendations",
+        columns="id",
+        configure_query=lambda q: q.eq("data_mode", "demo"),
+    )
     recommendation_ids = [row["id"] for row in demo_recommendations]
-    if recommendation_ids:
-        for recommendation_id in recommendation_ids:
-            client.table("ai_decision_logs").delete().eq("recommendation_id", recommendation_id).execute()
+    for index in range(0, len(recommendation_ids), 200):
+        client.table("ai_decision_logs").delete().in_("recommendation_id", recommendation_ids[index:index + 200]).execute()
 
     tables = [
         "ai_recommendations", "model_drift_logs", "model_metrics", "data_quality_scores",

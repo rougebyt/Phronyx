@@ -31,7 +31,7 @@ export async function getSchoolSimulationInput(school_id: string): Promise<Simul
       .select('*')
       .eq('school_id', school_id)
       .eq('data_mode', DATA_MODE)
-      .single(),
+      .maybeSingle(),
     getLatestSchoolModelScore(supabase, school_id, 'school_performance'),
     getLatestSchoolModelScore(supabase, school_id, 'resource_allocation'),
   ])

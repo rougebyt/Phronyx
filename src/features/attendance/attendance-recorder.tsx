@@ -2,6 +2,7 @@
 
 import { useState, useActionState, useEffect } from 'react'
 import { usePWA } from '@/hooks/use-pwa'
+import { DATA_MODE } from '@/config/data-mode'
 import { submitAttendanceAction, type SubmitAttendanceState } from '@/features/attendance/actions'
 import type { AttendanceStudent } from '@/features/attendance/queries'
 
@@ -79,7 +80,7 @@ export function AttendanceRecorder({
       event_date,
       status: r.status,
       source: 'offline_sync',
-      data_mode: 'demo',
+      data_mode: DATA_MODE,
     }))
 
     await queueAttendance(payload, session.access_token)

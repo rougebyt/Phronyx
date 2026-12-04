@@ -7,8 +7,8 @@ const OFFLINE_QUEUE_STORE = 'attendance-queue'
 
 // Assets to cache for offline use
 const STATIC_ASSETS = [
-  '/en/attendance',
-  '/om/attendance',
+  '/attendance',
+  '/dashboard',
 ]
 
 // ── Install ───────────────────────────────────────────────────
@@ -63,7 +63,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
           return response
         })
-        .catch(() => caches.match(event.request).then((cached) => cached ?? caches.match('/en/attendance')))
+        .catch(() => caches.match(event.request).then((cached) => cached ?? caches.match('/attendance')))
     )
     return
   }

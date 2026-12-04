@@ -142,13 +142,10 @@ export async function getStudentAcademicSummary(student_id: string) {
 
   const { data, error } = await supabase
     .from('academic_outcome_events')
-    .select(`
-      score, grade, is_absent,
-      subjects:subject_id (name),
-      terms:term_id (name, academic_year, term_number)
-    `)
+    .select('id, term_id, subject_id, grade, score, is_absent, created_at')
     .eq('student_id', student_id)
     .eq('data_mode', DATA_MODE)
+    .order('term_id', { ascending: false })
     .order('created_at', { ascending: false })
 
   if (error) throw new Error(error.message)

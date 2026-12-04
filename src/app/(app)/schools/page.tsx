@@ -1,5 +1,7 @@
 import Link from 'next/link'
-import { getSchools } from '@/features/schools/queries'
+import { getSchools, getOrganizationalUnitsForSelect } from '@/features/schools/queries'
+import { AddSchoolModal } from '@/features/schools/add-school-modal'
+import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { SchoolStatusBadge, SchoolTypeBadge } from '@/components/shared/badge'
 import { Pagination } from '@/components/shared/pagination'
 
@@ -13,13 +15,19 @@ export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
   const sp = await searchParams
   const page = parseInt(sp.page ?? '1')
 
-  const { data: schools, count } = await getSchools({
-    page,
-    page_size: 25,
-    search: sp.search,
-    school_type: sp.type,
-    operational_status: sp.status,
-  })
+  const [{ data: schools, count }, units, role] = await Promise.all([
+    getSchools({
+      page,
+      page_size: 25,
+      search: sp.search,
+      school_type: sp.type,
+      operational_status: sp.status,
+    }),
+    getOrganizationalUnitsForSelect().catch(() => []),
+    getCurrentUserRole(),
+  ])
+
+  const canCreate = role === 'super_admin' || role === 'organization_admin' || role === 'unit_admin'
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -34,12 +42,7 @@ export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
             {count.toLocaleString()} schools in the system
           </p>
         </div>
-        <button className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-colors">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
-            <path d="M12 5v14M5 12h14"/>
-          </svg>
-          Add School
-        </button>
+        {canCreate && <AddSchoolModal units={units} />}
       </div>
 
       {/* Filters */}

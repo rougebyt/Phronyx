@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 import shap
 from supabase import create_client
+from db_utils import fetch_all_rows
 
 load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
 
@@ -132,12 +133,13 @@ def run_dropout_inference(sb, dry_run: bool = False):
 
     feature_cols = meta["feature_columns"]
 
-    # Pull features
-    result = sb.table("mv_dropout_risk_features") \
-        .select("*") \
-        .eq("data_mode", DATA_MODE) \
-        .execute()
-    df = pd.DataFrame(result.data)
+    # Pull features (paginated beyond PostgREST 1000-row default)
+    rows = fetch_all_rows(
+        sb,
+        "mv_dropout_risk_features",
+        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+    )
+    df = pd.DataFrame(rows)
     print(f"      Students to score: {len(df)}")
 
     if len(df) == 0:
@@ -228,11 +230,12 @@ def run_school_performance_inference(sb, dry_run: bool = False):
 
     feature_cols = meta["feature_columns"]
 
-    result = sb.table("mv_school_aggregate_features") \
-        .select("*") \
-        .eq("data_mode", DATA_MODE) \
-        .execute()
-    df = pd.DataFrame(result.data)
+    rows = fetch_all_rows(
+        sb,
+        "mv_school_aggregate_features",
+        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+    )
+    df = pd.DataFrame(rows)
     print(f"      Schools to score: {len(df)}")
 
     for col in ["has_electricity", "has_water", "has_latrine"]:
@@ -297,11 +300,12 @@ def run_teacher_demand_inference(sb, dry_run: bool = False):
         return 0
 
     feature_cols = meta["feature_columns"]
-    result = sb.table("mv_school_aggregate_features") \
-        .select("*") \
-        .eq("data_mode", DATA_MODE) \
-        .execute()
-    df = pd.DataFrame(result.data)
+    rows = fetch_all_rows(
+        sb,
+        "mv_school_aggregate_features",
+        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+    )
+    df = pd.DataFrame(rows)
     print(f"      Schools to score: {len(df)}")
 
     for col in ["has_electricity", "has_water"]:
@@ -364,11 +368,12 @@ def run_equity_gap_inference(sb, dry_run: bool = False):
 
     feature_cols = meta["feature_columns"]
 
-    result = sb.table("mv_dropout_risk_features") \
-        .select("*") \
-        .eq("data_mode", DATA_MODE) \
-        .execute()
-    df = pd.DataFrame(result.data)
+    rows = fetch_all_rows(
+        sb,
+        "mv_dropout_risk_features",
+        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+    )
+    df = pd.DataFrame(rows)
     print(f"      Students to score: {len(df)}")
 
     gender_map = {"male": 0, "female": 1, "not_specified": 0.5}
@@ -442,11 +447,12 @@ def run_resource_allocation_inference(sb, dry_run: bool = False):
 
     feature_cols = meta["feature_columns"]
 
-    result = sb.table("mv_school_aggregate_features") \
-        .select("*") \
-        .eq("data_mode", DATA_MODE) \
-        .execute()
-    df = pd.DataFrame(result.data)
+    rows = fetch_all_rows(
+        sb,
+        "mv_school_aggregate_features",
+        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+    )
+    df = pd.DataFrame(rows)
 
     # Compute derived features
     df["total_enrolled"]      = pd.to_numeric(df["total_enrolled"], errors="coerce").fillna(0)

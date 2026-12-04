@@ -83,7 +83,7 @@ export async function submitAttendanceAction(
     }
   }
 
-  revalidatePath('/(app)/attendance', 'page')
+  revalidatePath('/attendance')
 
   return {
     error: null,

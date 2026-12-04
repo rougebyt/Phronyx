@@ -28,7 +28,7 @@ export async function signInAction(
 
   if (!parsed.success) {
     return {
-      error: parsed.error?.message[0] ?? 'Invalid input',
+      error: parsed.error.issues[0]?.message ?? 'Invalid input',
       success: false,
     }
   }
@@ -61,7 +61,7 @@ export async function signInAction(
     : { data: null }
 
   if (profile?.must_change_credentials) redirect('/setup')
-  redirect('/schools')
+  redirect('/dashboard')
 }
 
 // ── Sign Out ──────────────────────────────────────────────────

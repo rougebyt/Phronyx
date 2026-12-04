@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import { getTeachers } from '@/features/teachers/queries'
+import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { AddTeacherModal } from '@/features/teachers/add-teacher-modal'
+import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
 import { Pagination } from '@/components/shared/pagination'
 
@@ -42,13 +45,23 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
   const sp = await searchParams
   const page = parseInt(sp.page ?? '1')
 
-  const { data: teachers, count } = await getTeachers({
-    page,
-    page_size: 25,
-    search: sp.search,
-    qualification_level: sp.qualification,
-    employment_status: sp.status,
-  })
+  const [{ data: teachers, count }, schools, role] = await Promise.all([
+    getTeachers({
+      page,
+      page_size: 25,
+      search: sp.search,
+      qualification_level: sp.qualification,
+      employment_status: sp.status,
+    }),
+    getSchoolsForAttendance().catch(() => []),
+    getCurrentUserRole(),
+  ])
+
+  const canCreate =
+    role === 'super_admin' ||
+    role === 'organization_admin' ||
+    role === 'unit_admin' ||
+    role === 'institution_admin'
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -61,12 +74,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
             {count.toLocaleString()} active teachers in the system
           </p>
         </div>
-        <button className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-colors">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
-            <path d="M12 5v14M5 12h14"/>
-          </svg>
-          Add Teacher
-        </button>
+        {canCreate && <AddTeacherModal schools={schools} />}
       </div>
 
       <form method="GET" className="flex items-center gap-3 flex-wrap">

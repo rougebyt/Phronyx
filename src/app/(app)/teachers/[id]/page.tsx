@@ -146,9 +146,6 @@ export default async function TeacherDetailPage({ params }: TeacherDetailPagePro
                     </span>
                     <Badge label={ASSIGNMENT_LABELS[event.assignment_type] ?? event.assignment_type} variant="slate" />
                   </div>
-                  {event.reason && (
-                    <p className="text-slate-500 text-xs">{event.reason}</p>
-                  )}
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-slate-400 text-xs">

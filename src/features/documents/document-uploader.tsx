@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useRef } from 'react'
+import { useActionState, useEffect, useRef } from 'react'
 import { uploadDocumentAction, type DocumentUploadState } from './actions'
 
 const initial: DocumentUploadState = { error: null, success: false }
@@ -8,6 +8,12 @@ const initial: DocumentUploadState = { error: null, success: false }
 export function DocumentUploader({ school_id }: { school_id: string }) {
   const [state, formAction, isPending] = useActionState(uploadDocumentAction, initial)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (state.success && fileRef.current) {
+      fileRef.current.value = ''
+    }
+  }, [state.success, state.filename])
 
   return (
     <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-4">

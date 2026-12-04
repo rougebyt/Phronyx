@@ -1,14 +1,16 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-// Only these routes are accessible without authentication
-// No sign-up is enabled in the default closed platform configuration
-const PUBLIC_ROUTES = ['/sign-in', '/forgot-password', '/reset-password']
 
-function isPublicRoute(pathname: string): boolean {
-  return PUBLIC_ROUTES.some((route) => pathname.startsWith(route))
+// Publicly reachable routes without an active session.
+// Public sign-up remains intentionally disabled.
+const PUBLIC_ROUTES = ['/sign-in', '/forgot-password', '/reset-password', '/auth/callback']
+const AUTH_ENTRY_ROUTES = ['/sign-in', '/forgot-password']
+
+function matchesRoute(pathname: string, routes: string[]): boolean {
+  return routes.some((route) => pathname === route || pathname.startsWith(`${route}/`))
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   let supabaseResponse = NextResponse.next({ request })
@@ -25,7 +27,7 @@ export async function middleware(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           )
-            supabaseResponse = NextResponse.next({ request })
+          supabaseResponse = NextResponse.next({ request })
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
           )
@@ -38,7 +40,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user && !isPublicRoute(pathname)) {
+  if (!user && !matchesRoute(pathname, PUBLIC_ROUTES)) {
     const signInUrl = new URL('/sign-in', request.url)
     signInUrl.searchParams.set('redirectTo', pathname)
     return NextResponse.redirect(signInUrl)
@@ -59,7 +61,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
 
-    if (isPublicRoute(pathname)) {
+    if (matchesRoute(pathname, AUTH_ENTRY_ROUTES)) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
   }

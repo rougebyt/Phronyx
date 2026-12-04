@@ -1,5 +1,19 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import {
+  SHORTAGE_THRESHOLDS,
+  getStockDelta,
+  RESOURCE_TYPE_LABELS,
+  EVENT_TYPE_LABELS,
+  EVENT_TYPE_VARIANTS,
+} from './helpers'
+
+export {
+  getStockDelta,
+  RESOURCE_TYPE_LABELS,
+  EVENT_TYPE_LABELS,
+  EVENT_TYPE_VARIANTS,
+}
 
 export interface ResourceStock {
   school_id: string
@@ -26,21 +40,12 @@ export interface ResourceEvent {
   id: string
   school_id: string
   resource_type: string
-  event_type: string
+  event_type: 'delivery' | 'issue' | 'transfer' | 'maintenance' | 'loss' | 'return'
   quantity: number
+  unit: string | null
   event_date: string
-  source: string | null
   notes: string | null
   created_at: string
-}
-
-// Shortage threshold per resource type
-const SHORTAGE_THRESHOLDS: Record<string, number> = {
-  textbook:        20,
-  desk:            10,
-  chair:           10,
-  lab_equipment:    5,
-  sports_equipment: 5,
 }
 
 export async function getInventoryOverview(filter: {
@@ -79,13 +84,13 @@ export async function getInventoryOverview(filter: {
   // Get aggregated stock per school per resource type
   const { data: events, error: eventError } = await supabase
     .from('resource_events')
-    .select('school_id, resource_type, quantity, event_date')
+    .select('school_id, resource_type, event_type, quantity, event_date')
     .in('school_id', schoolIds)
     .eq('data_mode', DATA_MODE)
 
   if (eventError) throw new Error(eventError.message)
 
-  // Compute current stock = sum(quantity) per school per resource type
+  // Compute current stock = sum(signed delta) per school per resource type
   const stockMap: Record<string, Record<string, { stock: number; last_date: string | null }>> = {}
 
   for (const event of events ?? []) {
@@ -93,7 +98,7 @@ export async function getInventoryOverview(filter: {
     if (!stockMap[event.school_id]![event.resource_type]) {
       stockMap[event.school_id]![event.resource_type] = { stock: 0, last_date: null }
     }
-    stockMap[event.school_id]![event.resource_type]!.stock += event.quantity
+    stockMap[event.school_id]![event.resource_type]!.stock += getStockDelta(event.event_type, event.quantity)
     const current = stockMap[event.school_id]![event.resource_type]!.last_date
     if (!current || event.event_date > current) {
       stockMap[event.school_id]![event.resource_type]!.last_date = event.event_date
@@ -158,7 +163,7 @@ export async function getSchoolInventory(school_id: string) {
   const lastEventMap: Record<string, string> = {}
 
   for (const event of events) {
-    stockMap[event.resource_type] = (stockMap[event.resource_type] ?? 0) + event.quantity
+    stockMap[event.resource_type] = (stockMap[event.resource_type] ?? 0) + getStockDelta(event.event_type, event.quantity)
     if (!lastEventMap[event.resource_type]) {
       lastEventMap[event.resource_type] = event.event_date
     }
@@ -176,26 +181,4 @@ export async function getSchoolInventory(school_id: string) {
     stocks,
     events,
   }
-}
-
-export const RESOURCE_TYPE_LABELS: Record<string, string> = {
-  textbook:         'Textbooks',
-  desk:             'Desks',
-  chair:            'Chairs',
-  lab_equipment:    'Lab Equipment',
-  sports_equipment: 'Sports Equipment',
-}
-
-export const EVENT_TYPE_LABELS: Record<string, string> = {
-  received:     'Received',
-  distributed:  'Distributed',
-  damaged:      'Damaged',
-  audited:      'Audited',
-}
-
-export const EVENT_TYPE_VARIANTS: Record<string, 'green' | 'blue' | 'red' | 'slate'> = {
-  received:     'green',
-  distributed:  'blue',
-  damaged:      'red',
-  audited:      'slate',
 }

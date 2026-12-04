@@ -195,21 +195,32 @@ export default async function MonitoringPage() {
                   <p className="text-slate-300 text-sm">
                     {MODEL_LABELS[(log.model_registry as { model_name?: string } | null)?.model_name ?? ''] ?? 'N/A'}
                     <span className="text-slate-600 mx-2">·</span>
-                    {log.feature_name}
+                    {log.metric_name}
                   </p>
+                  {log.baseline_value != null && log.observed_value != null && (
+                    <p className="text-slate-600 text-xs mt-0.5">
+                      Baseline: {Number(log.baseline_value).toFixed(3)} · Observed: {Number(log.observed_value).toFixed(3)}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-4 shrink-0">
-                  {log.psi_score !== null && (
+                  {log.drift_score != null && (
                     <span className={`text-xs font-medium tabular-nums ${
-                      log.psi_score > 0.2 ? 'text-red-400' :
-                      log.psi_score > 0.1 ? 'text-amber-400' : 'text-emerald-400'
+                      log.drift_score > 0.2 ? 'text-red-400' :
+                      log.drift_score > 0.1 ? 'text-amber-400' : 'text-emerald-400'
                     }`}>
-                      PSI: {log.psi_score.toFixed(3)}
+                      Drift: {Number(log.drift_score).toFixed(3)}
                     </span>
                   )}
-                  {log.alert_triggered && (
-                    <span className="bg-red-500/10 border border-red-500/20 text-red-400 text-[10px] px-2 py-0.5 rounded-full">
-                      Alert
+                  {log.severity && (
+                    <span className={`border text-[10px] px-2 py-0.5 rounded-full capitalize ${
+                      log.severity === 'high' || log.severity === 'critical'
+                        ? 'bg-red-500/10 border-red-500/20 text-red-400'
+                        : log.severity === 'medium'
+                        ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                        : 'bg-white/5 border-white/10 text-slate-400'
+                    }`}>
+                      {log.severity}
                     </span>
                   )}
                   <span className="text-slate-600 text-xs">

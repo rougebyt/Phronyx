@@ -31,6 +31,11 @@ const MODEL_DESCRIPTIONS: Record<string, { title: string; description: string; e
     description:  'Urgency score for resource allocation to this school based on textbook stock, teacher ratios, and facilities.',
     entity_label: 'School',
   },
+  teacher_demand_forecast: {
+    title:        'Teacher Demand Forecast',
+    description:  'Estimated teacher shortage severity for this school based on enrollment, staffing ratios, and facility context.',
+    entity_label: 'School',
+  },
 }
 
 export default async function RecommendationDetailPage({ params }: RecommendationDetailPageProps) {

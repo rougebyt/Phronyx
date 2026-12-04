@@ -2,10 +2,13 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
   getSchoolInventory,
+  getStockDelta,
   RESOURCE_TYPE_LABELS,
   EVENT_TYPE_LABELS,
   EVENT_TYPE_VARIANTS,
 } from '@/features/inventory/queries'
+import { AddResourceEventModal } from '@/features/inventory/add-resource-event-modal'
+import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
 
 interface SchoolInventoryPageProps {
@@ -15,10 +18,19 @@ interface SchoolInventoryPageProps {
 export default async function SchoolInventoryPage({ params }: SchoolInventoryPageProps) {
   const { schoolId } = await params
 
-  const result = await getSchoolInventory(schoolId).catch(() => null)
+  const [result, role] = await Promise.all([
+    getSchoolInventory(schoolId).catch(() => null),
+    getCurrentUserRole(),
+  ])
   if (!result) notFound()
 
   const { school, stocks, events } = result
+  const canEdit =
+    role === 'super_admin' ||
+    role === 'organization_admin' ||
+    role === 'unit_admin' ||
+    role === 'institution_admin'
+  const today = new Date().toISOString().split('T')[0]!
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -42,15 +54,18 @@ export default async function SchoolInventoryPage({ params }: SchoolInventoryPag
           </h2>
           <p className="text-slate-500 text-sm mt-1 capitalize">{school.school_type} school</p>
         </div>
-        <Link
-          href={`/schools/${school.id}`}
-          className="text-blue-400 hover:text-blue-300 text-sm transition-colors flex items-center gap-1.5"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5">
-            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
-          </svg>
-          View School
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/schools/${school.id}`}
+            className="text-blue-400 hover:text-blue-300 text-sm transition-colors flex items-center gap-1.5"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5">
+              <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
+            </svg>
+            View School
+          </Link>
+          {canEdit && <AddResourceEventModal schoolId={school.id} defaultDate={today} />}
+        </div>
       </div>
 
       {/* Current stock grid */}
@@ -106,7 +121,7 @@ export default async function SchoolInventoryPage({ params }: SchoolInventoryPag
             <table className="w-full">
               <thead>
                 <tr className="border-b border-white/5">
-                  {['Date', 'Resource', 'Event', 'Quantity', 'Source', 'Notes'].map((h) => (
+                  {['Date', 'Resource', 'Event', 'Quantity', 'Unit', 'Notes'].map((h) => (
                     <th key={h} className="px-5 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
                       {h}
                     </th>
@@ -114,43 +129,46 @@ export default async function SchoolInventoryPage({ params }: SchoolInventoryPag
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {events.map((event) => (
-                  <tr key={event.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-5 py-3">
-                      <span className="text-slate-400 text-sm">
-                        {new Date(event.event_date).toLocaleDateString('en-GB', {
-                          day: 'numeric', month: 'short', year: 'numeric'
-                        })}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className="text-slate-300 text-sm">
-                        {RESOURCE_TYPE_LABELS[event.resource_type] ?? event.resource_type}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <Badge
-                        label={EVENT_TYPE_LABELS[event.event_type] ?? event.event_type}
-                        variant={EVENT_TYPE_VARIANTS[event.event_type] ?? 'slate'}
-                      />
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className={`text-sm font-medium tabular-nums ${
-                        event.quantity > 0 ? 'text-emerald-400' : 'text-red-400'
-                      }`}>
-                        {event.quantity > 0 ? `+${event.quantity}` : event.quantity}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className="text-slate-500 text-sm capitalize">
-                        {event.source?.replace(/_/g, ' ') ?? 'N/A'}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className="text-slate-600 text-sm">{event.notes ?? 'N/A'}</span>
-                    </td>
-                  </tr>
-                ))}
+                {events.map((event) => {
+                  const delta = getStockDelta(event.event_type, event.quantity)
+                  return (
+                    <tr key={event.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-5 py-3">
+                        <span className="text-slate-400 text-sm">
+                          {new Date(event.event_date).toLocaleDateString('en-GB', {
+                            day: 'numeric', month: 'short', year: 'numeric'
+                          })}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className="text-slate-300 text-sm">
+                          {RESOURCE_TYPE_LABELS[event.resource_type] ?? event.resource_type}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <Badge
+                          label={EVENT_TYPE_LABELS[event.event_type] ?? event.event_type}
+                          variant={EVENT_TYPE_VARIANTS[event.event_type] ?? 'slate'}
+                        />
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className={`text-sm font-medium tabular-nums ${
+                          delta > 0 ? 'text-emerald-400' : delta < 0 ? 'text-red-400' : 'text-slate-400'
+                        }`}>
+                          {delta > 0 ? `+${delta}` : delta < 0 ? delta : event.quantity}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className="text-slate-500 text-sm">
+                          {event.unit ?? 'N/A'}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className="text-slate-600 text-sm">{event.notes ?? 'N/A'}</span>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

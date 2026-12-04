@@ -1,0 +1,97 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { DATA_MODE } from '@/config/data-mode'
+import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
+
+const CreateTeacherSchema = z.object({
+  full_name: z.string().trim().min(2, 'Full name is required'),
+  assigned_school_id: z.string().uuid('Select a school'),
+  gender: z.enum(['male', 'female', 'not_specified']),
+  birth_year: z.number().int().min(1940).max(2010).nullable(),
+  qualification_level: z.enum(['certificate', 'diploma', 'degree', 'masters', 'phd']),
+  subject_specialization: z.string().trim().min(2, 'Subject specialization is required'),
+  secondary_subjects: z.array(z.string()).nullable(),
+  employment_status: z.enum(['permanent', 'contract', 'volunteer', 'on_leave', 'terminated']),
+  years_of_experience: z.number().int().min(0).max(60).nullable(),
+})
+
+export type CreateTeacherState = {
+  error: string | null
+  success: boolean
+}
+
+function parseOptionalInt(value: FormDataEntryValue | null): number | null {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!raw) return null
+  const num = Number(raw)
+  return Number.isFinite(num) ? Math.trunc(num) : NaN
+}
+
+export async function createTeacherAction(
+  _prev: CreateTeacherState,
+  formData: FormData
+): Promise<CreateTeacherState> {
+  const rawSecondary = String(formData.get('secondary_subjects') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  const parsed = CreateTeacherSchema.safeParse({
+    full_name: formData.get('full_name'),
+    assigned_school_id: formData.get('assigned_school_id'),
+    gender: formData.get('gender'),
+    birth_year: parseOptionalInt(formData.get('birth_year')),
+    qualification_level: formData.get('qualification_level'),
+    subject_specialization: formData.get('subject_specialization'),
+    secondary_subjects: rawSecondary.length > 0 ? rawSecondary : null,
+    employment_status: formData.get('employment_status'),
+    years_of_experience: parseOptionalInt(formData.get('years_of_experience')),
+  })
+
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? 'Invalid teacher details',
+      success: false,
+    }
+  }
+
+  const auth = await getCurrentAuthorizedContext([
+    'super_admin',
+    'organization_admin',
+    'unit_admin',
+    'institution_admin',
+  ])
+  if (auth.error !== null) {
+    return { error: auth.error, success: false }
+  }
+
+  const { data: created, error } = await auth.supabase
+    .from('teachers')
+    .insert({
+      ...parsed.data,
+      is_active: parsed.data.employment_status !== 'terminated',
+      data_mode: DATA_MODE,
+    })
+    .select('id')
+    .single()
+
+  if (error || !created) {
+    return { error: `Failed to add teacher: ${error?.message ?? 'Unknown error'}`, success: false }
+  }
+
+  await auth.supabase.from('teacher_assignment_events').insert({
+    teacher_id: created.id,
+    school_id: parsed.data.assigned_school_id,
+    effective_date: new Date().toISOString().split('T')[0]!,
+    assignment_type: 'primary_assignment',
+    data_mode: DATA_MODE,
+  })
+
+  revalidatePath('/teachers')
+  revalidatePath('/dashboard')
+  revalidatePath(`/schools/${parsed.data.assigned_school_id}`)
+
+  return { error: null, success: true }
+}

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { signInAction, type AuthActionState } from '@/features/auth/actions'
+import { DATA_MODE, DATA_MODE_LABEL, IS_DEMO_MODE } from '@/config/data-mode'
 
 const initialState: AuthActionState = { error: null, success: false }
 
@@ -56,10 +57,14 @@ export default function SignInPage() {
 
         {/* Center content */}
         <div className="relative z-10 space-y-6">
-          <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/20 rounded-full px-4 py-1.5">
-            <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-            <span className="text-blue-300 text-xs font-medium tracking-wider uppercase">
-              Demo Mode Active
+          <div className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 border ${
+            IS_DEMO_MODE
+              ? 'bg-amber-500/10 border-amber-500/20'
+              : 'bg-emerald-500/10 border-emerald-500/20'
+          }`}>
+            <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${IS_DEMO_MODE ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+            <span className={`text-xs font-medium tracking-wider uppercase ${IS_DEMO_MODE ? 'text-amber-300' : 'text-emerald-300'}`}>
+              {DATA_MODE_LABEL[DATA_MODE]}
             </span>
           </div>
           <h1 className="text-4xl font-bold text-white leading-tight" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>

@@ -22,6 +22,7 @@ from sklearn.metrics import (
     precision_score, recall_score, classification_report
 )
 from supabase import create_client
+from db_utils import fetch_all_rows
 
 load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
 
@@ -68,17 +69,23 @@ sb = create_client(SUPABASE_URL, SUPABASE_KEY)
 print("\n[1/6] Loading student data...")
 
 # Get all students regardless of enrollment status
-students_result = sb.table("students").select(
-    "id, school_id, gender, grade_level, distance_to_school_km, enrollment_status, data_mode"
-).eq("data_mode", DATA_MODE).execute()
-students_df = pd.DataFrame(students_result.data)
+students_rows = fetch_all_rows(
+    sb,
+    "students",
+    columns="id, school_id, gender, grade_level, distance_to_school_km, enrollment_status, data_mode",
+    configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+)
+students_df = pd.DataFrame(students_rows)
 print(f"      Total students: {len(students_df)}")
 
 # Get dropout IDs from enrollment events
-dropout_result = sb.table("enrollment_events").select(
-    "student_id"
-).eq("event_type", "dropout").eq("data_mode", DATA_MODE).execute()
-dropout_ids = set(r["student_id"] for r in dropout_result.data)
+dropout_rows = fetch_all_rows(
+    sb,
+    "enrollment_events",
+    columns="student_id",
+    configure_query=lambda q: q.eq("event_type", "dropout").eq("data_mode", DATA_MODE),
+)
+dropout_ids = set(r["student_id"] for r in dropout_rows)
 print(f"      Students with dropout events: {len(dropout_ids)}")
 
 # Also treat enrollment_status = dropped_out as positive label
@@ -92,8 +99,12 @@ print(f"      Total positive labels (dropout): {len(all_dropout_ids)}")
 print("\n[2/6] Building training dataset...")
 
 # Get features for enrolled students
-enrolled_result = sb.table("mv_dropout_risk_features").select("*").eq("data_mode", DATA_MODE).execute()
-enrolled_df = pd.DataFrame(enrolled_result.data)
+enrolled_rows = fetch_all_rows(
+    sb,
+    "mv_dropout_risk_features",
+    configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+)
+enrolled_df = pd.DataFrame(enrolled_rows)
 enrolled_df[TARGET_COLUMN] = 0  # Currently enrolled = not dropped out
 
 # Build synthetic features for dropped-out students

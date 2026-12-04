@@ -24,6 +24,7 @@ import xgboost as xgb
 from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
 from supabase import create_client
+from db_utils import fetch_all_rows
 
 load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
 
@@ -60,8 +61,12 @@ print("=" * 55)
 sb = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 print("\n[1/5] Loading feature data...")
-result = sb.table("mv_dropout_risk_features").select("*").eq("data_mode", DATA_MODE).execute()
-df = pd.DataFrame(result.data)
+rows = fetch_all_rows(
+    sb,
+    "mv_dropout_risk_features",
+    configure_query=lambda q: q.eq("data_mode", DATA_MODE),
+)
+df = pd.DataFrame(rows)
 print(f"      Loaded {len(df)} rows")
 
 # ── Define underserved ────────────────────────────────────────

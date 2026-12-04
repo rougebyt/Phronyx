@@ -125,3 +125,16 @@ export async function getSchoolStats(id: string) {
     quality_score: quality.data ?? null,
   }
 }
+
+export async function getOrganizationalUnitsForSelect() {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('organizational_units')
+    .select('id, name, code')
+    .eq('is_active', true)
+    .order('name', { ascending: true })
+
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Array<{ id: string; name: string; code: string | null }>
+}

@@ -56,15 +56,18 @@ export async function uploadDocumentAction(
 
   if (error) return { error: `Upload failed: ${error.message}`, success: false }
 
-  revalidatePath('/documents', 'page')
+  revalidatePath('/documents')
 
   return { error: null, success: true, filename: sanitized }
 }
 
 export async function deleteDocumentAction(school_id: string, filename: string): Promise<void> {
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
   await supabase.storage
     .from(DOCUMENT_BUCKET)
     .remove([`schools/${school_id}/${filename}`])
-  revalidatePath('/documents', 'page')
+  revalidatePath('/documents')
 }

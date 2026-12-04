@@ -95,8 +95,7 @@ export async function getTeacherAssignmentHistory(teacher_id: string) {
     .from('teacher_assignment_events')
     .select(`
       *,
-      schools:school_id (id, name),
-      previous:previous_school_id (id, name)
+      schools:school_id (id, name)
     `)
     .eq('teacher_id', teacher_id)
     .eq('data_mode', DATA_MODE)

@@ -90,7 +90,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 bg-white/5 rounded-xl p-1 w-fit">
+      <div className="flex items-center flex-wrap gap-1 bg-white/5 rounded-xl p-1 w-fit max-w-full">
         {TABS.map((t) => (
           <Link
             key={t.key}

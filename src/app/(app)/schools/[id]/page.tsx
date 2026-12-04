@@ -82,6 +82,24 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
         )}
       </div>
 
+      {/* Quick actions */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { href: `/attendance?school_id=${school.id}`, label: 'Record Attendance' },
+          { href: `/inventory/${school.id}`, label: 'Manage Inventory' },
+          { href: `/documents?school_id=${school.id}`, label: 'School Documents' },
+          { href: `/simulation?school_id=${school.id}`, label: 'Run Policy Simulation' },
+        ].map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className="px-3.5 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-xs font-medium transition-colors"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </div>
+
       {/* Stats row */}
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

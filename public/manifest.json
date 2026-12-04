@@ -2,7 +2,7 @@
   "name": "Education Intelligence Platform",
   "short_name": "EduIntel",
   "description": "Configurable education data management and decision-support platform",
-  "start_url": "/en/attendance",
+  "start_url": "/attendance",
   "display": "standalone",
   "background_color": "#080d18",
   "theme_color": "#2563eb",
