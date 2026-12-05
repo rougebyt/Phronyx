@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { SchoolCombobox } from '@/components/shared/school-combobox'
 
 interface SchoolOption {
   id: string
@@ -39,17 +40,13 @@ export function AttendanceClassSelector({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <label className="text-slate-500 text-xs font-medium uppercase tracking-wider">School</label>
-          <select
-            name="school_id"
+          <SchoolCombobox
+            schools={schools}
             value={selectedSchoolId}
-            onChange={(e) => handleSchoolChange(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50 transition-all"
-          >
-            <option value="">Select school...</option>
-            {schools.map((school) => (
-              <option key={school.id} value={school.id}>{school.name}</option>
-            ))}
-          </select>
+            onChange={handleSchoolChange}
+            placeholder="Select school..."
+            emptyLabel="Clear selection"
+          />
         </div>
 
         <div className="space-y-1.5">

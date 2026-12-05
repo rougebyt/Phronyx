@@ -3,6 +3,7 @@ import { getSchools, getOrganizationalUnitsForSelect } from '@/features/schools/
 import { AddSchoolModal } from '@/features/schools/add-school-modal'
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { SchoolStatusBadge, SchoolTypeBadge } from '@/components/shared/badge'
+import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
 import { Pagination } from '@/components/shared/pagination'
 
 interface SchoolsPageProps {
@@ -47,17 +48,10 @@ export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
 
       {/* Filters */}
       <form method="GET" className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-48">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-          </svg>
-          <input
-            name="search"
-            defaultValue={sp.search}
-            placeholder="Search schools..."
-            className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-blue-500/50 transition-all"
-          />
-        </div>
+        <DebouncedSearchInput
+          defaultValue={sp.search ?? ''}
+          placeholder="Search schools by name or EMIS code..."
+        />
 
         <select
           name="type"

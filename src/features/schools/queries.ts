@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import { sanitizeSearchTerm } from '@/lib/search-filter'
 import { buildScopedUnitOptions, type HierarchyLevelNode, type HierarchyUnitNode } from '@/lib/hierarchy/tree'
 import type { School, SchoolType, OperationalStatus } from '@/types'
 
@@ -50,8 +51,12 @@ export async function getSchools(filter: SchoolsFilter = {}) {
   if (opStatus && VALID_STATUSES.includes(opStatus)) {
     query = query.eq('operational_status', opStatus)
   }
-  if (filter.search) {
-    query = query.ilike('name', `%${filter.search}%`)
+  const cleanSearch = sanitizeSearchTerm(filter.search)
+  if (cleanSearch) {
+    const pattern = `%${cleanSearch}%`
+    query = query.or(
+      `name.ilike.${pattern},alternate_name.ilike.${pattern},emis_code.ilike.${pattern}`
+    )
   }
 
   const { data, error, count } = await query

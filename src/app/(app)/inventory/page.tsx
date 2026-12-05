@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { getInventoryOverview } from '@/features/inventory/queries'
 import { RESOURCE_TYPE_LABELS } from '@/features/inventory/queries'
 import { Pagination } from '@/components/shared/pagination'
+import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
 
 interface InventoryPageProps {
 
@@ -53,19 +54,12 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
       )}
 
       {/* Search */}
-      <form method="GET" className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-          </svg>
-          <input
-            name="search"
-            defaultValue={sp.search}
-            placeholder="Search schools..."
-            className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-blue-500/50 transition-all"
-          />
-        </div>
-        <button type="submit" className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-sm px-4 py-2.5 rounded-xl transition-all">
+      <form method="GET" className="flex items-center gap-3 max-w-md">
+        <DebouncedSearchInput
+          defaultValue={sp.search ?? ''}
+          placeholder="Search schools by name or EMIS code..."
+        />
+        <button type="submit" className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-sm px-4 py-2.5 rounded-xl transition-all shrink-0">
           Search
         </button>
       </form>

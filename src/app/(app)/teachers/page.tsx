@@ -4,6 +4,8 @@ import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { AddTeacherModal } from '@/features/teachers/add-teacher-modal'
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
+import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
+import { SchoolCombobox } from '@/components/shared/school-combobox'
 import { Pagination } from '@/components/shared/pagination'
 
 interface TeachersPageProps {
@@ -13,6 +15,7 @@ interface TeachersPageProps {
     search?: string
     qualification?: string
     status?: string
+    school_id?: string
   }>
 }
 
@@ -52,6 +55,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
       search: sp.search,
       qualification_level: sp.qualification,
       employment_status: sp.status,
+      school_id: sp.school_id,
     }),
     getSchoolsForAttendance().catch(() => []),
     getCurrentUserRole(),
@@ -78,17 +82,18 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
       </div>
 
       <form method="GET" className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-48">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-          </svg>
-          <input
-            name="search"
-            defaultValue={sp.search}
-            placeholder="Search teachers..."
-            className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-blue-500/50 transition-all"
-          />
-        </div>
+        <DebouncedSearchInput
+          defaultValue={sp.search ?? ''}
+          placeholder="Search teachers by name or subject..."
+        />
+        <SchoolCombobox
+          schools={schools}
+          defaultValue={sp.school_id ?? ''}
+          placeholder="All Schools"
+          emptyLabel="All Schools"
+          autoSubmitOnSelect
+          className="min-w-44"
+        />
         <select name="qualification" defaultValue={sp.qualification ?? ''} className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none focus:border-blue-500/50 transition-all">
           <option value="">All Qualifications</option>
           <option value="certificate">Certificate</option>
@@ -190,6 +195,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
           ...(sp.search && { search: sp.search }),
           ...(sp.qualification && { qualification: sp.qualification }),
           ...(sp.status && { status: sp.status }),
+          ...(sp.school_id && { school_id: sp.school_id }),
         }}
       />
     </div>

@@ -39,6 +39,7 @@ export function AttendanceRecorder({
     return init
   })
 
+  const [studentFilter, setStudentFilter] = useState('')
   const [state, formAction, isPending] = useActionState(submitAttendanceAction, initialState)
 
   useEffect(() => {
@@ -67,6 +68,10 @@ export function AttendanceRecorder({
 
   const records = Object.entries(attendance).map(([student_id, status]) => ({ student_id, status }))
   const recordsJson = JSON.stringify(records)
+  const trimmedFilter = studentFilter.trim().toLowerCase()
+  const visibleStudents = trimmedFilter
+    ? students.filter((s) => s.full_name.toLowerCase().includes(trimmedFilter))
+    : students
 
   async function handleOfflineSubmit() {
     // Store in IndexedDB queue when offline
@@ -174,10 +179,17 @@ export function AttendanceRecorder({
 
       {/* Student list */}
       <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-hidden">
-        <div className="px-5 py-3 border-b border-white/5 flex items-center justify-between">
+        <div className="px-5 py-3 border-b border-white/5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-slate-500 text-xs font-medium uppercase tracking-wider">
-            {students.length} Students
+            {visibleStudents.length} of {students.length} Students
           </p>
+          <input
+            type="search"
+            value={studentFilter}
+            onChange={(e) => setStudentFilter(e.target.value)}
+            placeholder="Quick find student in class..."
+            className="w-full sm:w-56 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500/50"
+          />
           <div className="flex items-center gap-2">
             {(Object.keys(STATUS_CONFIG) as AttendanceStatus[]).map((s) => (
               <span key={s} className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${STATUS_CONFIG[s]!.bg} ${STATUS_CONFIG[s]!.color}`}>
@@ -188,7 +200,7 @@ export function AttendanceRecorder({
         </div>
 
         <div className="divide-y divide-white/5">
-          {students.map((student, idx) => {
+          {visibleStudents.map((student, idx) => {
             const currentStatus = attendance[student.id] ?? 'present'
             return (
               <div key={student.id} className="flex items-center gap-4 px-5 py-3 hover:bg-white/[0.02] transition-colors">
@@ -236,6 +248,11 @@ export function AttendanceRecorder({
               </div>
             )
           })}
+          {visibleStudents.length === 0 && (
+            <div className="px-5 py-8 text-center text-xs text-slate-500">
+              No students match &ldquo;{studentFilter.trim()}&rdquo;.
+            </div>
+          )}
         </div>
       </div>
 

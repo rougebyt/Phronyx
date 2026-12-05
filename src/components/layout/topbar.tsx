@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
 import { useUserProfile } from '@/hooks/use-user-profile'
 import { ROLE_LABELS } from '@/config/navigation'
+import { GlobalSearch } from './global-search'
 
 const PAGE_LABELS: Record<string, string> = {
   dashboard:  'Dashboard',
@@ -69,6 +70,8 @@ export function TopBar({ onMenuClick }: { onMenuClick?: () => void }) {
       <h1 className="text-white font-semibold text-sm flex-1 truncate">
         {PAGE_LABELS[pageKey] ?? pageKey}
       </h1>
+
+      <GlobalSearch />
 
       {isAiPage && (
         <div className="hidden xl:flex items-center gap-2 bg-blue-500/5 border border-blue-500/15 rounded-lg px-3 py-1.5 max-w-md">

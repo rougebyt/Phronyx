@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import { sanitizeSearchTerm } from '@/lib/search-filter'
 import type { Teacher, QualificationLevel, EmploymentStatus } from '@/types'
 
 export interface TeacherWithSchool extends Teacher {
@@ -54,8 +55,10 @@ export async function getTeachers(filter: TeachersFilter = {}) {
   if (filter.school_id) {
     query = query.eq('assigned_school_id', filter.school_id)
   }
-  if (filter.search) {
-    query = query.ilike('full_name', `%${filter.search}%`)
+  const cleanSearch = sanitizeSearchTerm(filter.search)
+  if (cleanSearch) {
+    const pattern = `%${cleanSearch}%`
+    query = query.or(`full_name.ilike.${pattern},subject_specialization.ilike.${pattern}`)
   }
 
   const { data, error, count } = await query

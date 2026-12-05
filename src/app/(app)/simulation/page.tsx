@@ -1,5 +1,6 @@
 import { getSchoolsForSimulation, getSchoolSimulationInput } from '@/features/simulation/queries'
 import { PolicySimulator } from '@/features/simulation/policy-simulator'
+import { SchoolCombobox } from '@/components/shared/school-combobox'
 import { AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
 
 interface SimulationPageProps {
@@ -40,17 +41,15 @@ export default async function SimulationPage({ searchParams }: SimulationPagePro
       </div>
 
       {/* School selector */}
-      <form method="GET" className="flex items-center gap-3">
-        <select
-          name="school_id"
+      <form method="GET" className="flex items-center gap-3 flex-wrap">
+        <SchoolCombobox
+          schools={schools}
           defaultValue={selectedSchoolId}
-          className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50 transition-all flex-1 max-w-sm"
-        >
-          <option value="">Select a school to simulate...</option>
-          {schools.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
+          placeholder="Select a school to simulate..."
+          emptyLabel="Clear selection"
+          autoSubmitOnSelect
+          className="flex-1 min-w-60 max-w-sm"
+        />
         <button
           type="submit"
           className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors"

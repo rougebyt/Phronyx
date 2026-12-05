@@ -1,5 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import { sanitizeSearchTerm } from '@/lib/search-filter'
+import { getModelDescriptor } from './model-meta'
+import type { GovernanceSort, TriageTier } from '@/features/governance/triage'
 
 export interface ShapDriver {
   feature: string
@@ -111,9 +114,9 @@ export async function getAiInsightsSummary(): Promise<AiInsightsSummary> {
   return {
     total_pending: rows.length,
     high_risk_students: dropout.filter((row) => row.score >= 70).length,
-    underserved_students: equity.filter((row) => row.score >= 50).length,
-    high_priority_schools: resource.filter((row) => row.score >= 60).length,
-    low_performing_schools: performance.filter((row) => row.score < 60).length,
+    underserved_students: equity.filter((row) => row.score >= 70).length,
+    high_priority_schools: resource.filter((row) => row.score >= 70).length,
+    low_performing_schools: performance.filter((row) => row.score < 50).length,
   }
 }
 
@@ -123,11 +126,24 @@ export async function getRecommendationsByModel(
     min_score?: number
     page?: number
     page_size?: number
-    status?: string
+    status?: 'approved' | 'overridden' | 'dismissed' | 'pending_review' | 'expired' | 'all'
+    tier?: TriageTier
+    sort?: GovernanceSort
+    school_id?: string
+    search?: string
   } = {}
 ) {
   const supabase = await createClient()
-  const { page = 1, page_size = 20, min_score = 0, status = 'pending_review' } = options
+  const {
+    page = 1,
+    page_size = 20,
+    min_score = 0,
+    status = 'pending_review',
+    tier,
+    sort = 'urgency',
+    school_id,
+    search,
+  } = options
   const from = (page - 1) * page_size
   const to = from + page_size - 1
 
@@ -142,17 +158,87 @@ export async function getRecommendationsByModel(
 
   if (!model) return { data: [], count: 0, page, page_size }
 
-  const query = supabase
+  const descriptor = getModelDescriptor(model_name)
+  const cleanSearch = sanitizeSearchTerm(search)
+  const cleanSchoolId = school_id?.trim() || ''
+
+  let matchedEntityIds: string[] | null = null
+  if (descriptor.entityLabel === 'School') {
+    if (cleanSchoolId && !cleanSearch) {
+      matchedEntityIds = [cleanSchoolId]
+    } else if (cleanSearch) {
+      const pattern = `%${cleanSearch}%`
+      let q = supabase
+        .from('schools')
+        .select('id')
+        .eq('data_mode', DATA_MODE)
+        .or(`name.ilike.${pattern},alternate_name.ilike.${pattern},emis_code.ilike.${pattern}`)
+        .limit(50)
+      if (cleanSchoolId) {
+        q = q.eq('id', cleanSchoolId)
+      }
+      const { data: scRows } = await q
+      matchedEntityIds = (scRows ?? []).map((s) => s.id)
+    }
+  } else if (descriptor.entityLabel === 'Student' && (cleanSchoolId || cleanSearch)) {
+    let q = supabase
+      .from('students')
+      .select('id')
+      .eq('data_mode', DATA_MODE)
+      .limit(100)
+    if (cleanSchoolId) {
+      q = q.eq('school_id', cleanSchoolId)
+    }
+    if (cleanSearch) {
+      q = q.ilike('full_name', `%${cleanSearch}%`)
+    }
+    const { data: stRows } = await q
+    matchedEntityIds = (stRows ?? []).map((s) => s.id)
+  }
+
+  if (matchedEntityIds !== null && matchedEntityIds.length === 0) {
+    return { data: [], count: 0, page, page_size }
+  }
+
+  let query = supabase
     .from('ai_recommendations')
     .select('*', { count: 'exact' })
     .eq('model_id', model.id)
     .eq('data_mode', DATA_MODE)
-    .eq('status', status as 'approved' | 'overridden' | 'dismissed' | 'pending_review' | 'expired')
     .gte('score', min_score)
-    .order('score', { ascending: false })
-    .range(from, to)
 
-  const { data, error, count } = await query
+  if (status !== 'all') {
+    query = query.eq('status', status)
+  }
+
+  if (matchedEntityIds !== null) {
+    query = query.in('entity_id', matchedEntityIds)
+  }
+
+  if (tier === 'watch') {
+    query = query.gte('score', 50).lt('score', 70)
+  } else if (tier === 'urgent') {
+    query = descriptor.higherIsBetter
+      ? query.lt('score', 50)
+      : query.gte('score', 70)
+  } else if (tier === 'routine') {
+    query = descriptor.higherIsBetter
+      ? query.gte('score', 70)
+      : query.lt('score', 50)
+  }
+
+  if (sort === 'newest') {
+    query = query.order('generated_at', { ascending: false })
+  } else if (sort === 'score_asc') {
+    query = query.order('score', { ascending: true })
+  } else if (sort === 'score_desc') {
+    query = query.order('score', { ascending: false })
+  } else {
+    // 'urgency': lowest school performance first, highest risk/need first
+    query = query.order('score', { ascending: descriptor.higherIsBetter })
+  }
+
+  const { data, error, count } = await query.range(from, to)
   if (error) throw new Error(error.message)
 
   // Enrich with entity names

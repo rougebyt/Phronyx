@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import { sanitizeSearchTerm } from '@/lib/search-filter'
 import {
   SHORTAGE_THRESHOLDS,
   getStockDelta,
@@ -68,8 +69,10 @@ export async function getInventoryOverview(filter: {
     .order('name', { ascending: true })
     .range(from, to)
 
-  if (filter.search) {
-    schoolQuery = schoolQuery.ilike('name', `%${filter.search}%`)
+  const cleanSearch = sanitizeSearchTerm(filter.search)
+  if (cleanSearch) {
+    const pattern = `%${cleanSearch}%`
+    schoolQuery = schoolQuery.or(`name.ilike.${pattern},emis_code.ilike.${pattern}`)
   }
 
   const { data: schools, error: schoolError, count } = await schoolQuery

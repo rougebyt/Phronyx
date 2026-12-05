@@ -2,6 +2,7 @@ import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { listDocuments, formatFileSize, getFileIcon } from '@/features/documents/queries'
 import { DocumentUploader } from '@/features/documents/document-uploader'
 import { DocumentDeleteButton } from '@/features/documents/document-delete-button'
+import { SchoolCombobox } from '@/components/shared/school-combobox'
 
 interface DocumentsPageProps {
 
@@ -38,17 +39,15 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
       </div>
 
       {/* School selector */}
-      <form method="GET" className="flex items-center gap-3">
-        <select
-          name="school_id"
+      <form method="GET" className="flex items-center gap-3 flex-wrap">
+        <SchoolCombobox
+          schools={schools}
           defaultValue={selectedSchoolId}
-          className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50 transition-all flex-1 max-w-sm"
-        >
-          <option value="">Select school...</option>
-          {schools.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
+          placeholder="Select school..."
+          emptyLabel="Clear selection"
+          autoSubmitOnSelect
+          className="flex-1 min-w-60 max-w-sm"
+        />
         <button type="submit" className="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-sm px-4 py-2.5 rounded-xl transition-all">
           Load
         </button>
