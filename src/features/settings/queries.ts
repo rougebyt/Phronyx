@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin'
+import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserProfile, UserRole } from '@/types'
 
 export interface ManagedUserRow extends UserProfile {
@@ -12,6 +12,8 @@ export async function getManagedUsers(callerRole: UserRole, callerOrgId: string 
   if (callerRole !== 'super_admin' && callerRole !== 'organization_admin') {
     return []
   }
+
+  const supabaseAdmin = createAdminClient()
 
   let profileQuery = supabaseAdmin
     .from('user_profiles')
@@ -48,6 +50,7 @@ export async function getManagedUsers(callerRole: UserRole, callerOrgId: string 
 }
 
 export async function getAdminScopeOptions(callerRole: UserRole, callerOrgId: string | null) {
+  const supabaseAdmin = createAdminClient()
   let orgQuery = supabaseAdmin.from('organizations').select('id, name').eq('is_active', true).order('name')
   let unitQuery = supabaseAdmin.from('organizational_units').select('id, name, organization_id').eq('is_active', true).order('name')
   const schoolQuery = supabaseAdmin.from('schools').select('id, name').eq('operational_status', 'active').order('name')

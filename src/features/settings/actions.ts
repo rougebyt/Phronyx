@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { supabaseAdmin } from '@/lib/supabase/admin'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
 import type { UserRole } from '@/types'
 
@@ -68,6 +68,13 @@ export async function createManagedUserAction(
     }
   }
 
+  let supabaseAdmin
+  try {
+    supabaseAdmin = createAdminClient()
+  } catch {
+    return { error: 'Admin service role key is not configured on this server.', success: false }
+  }
+
   const { data: createdAuth, error: authError } = await supabaseAdmin.auth.admin.createUser({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -103,6 +110,13 @@ export async function toggleUserActiveAction(targetUserId: string, nextActive: b
   const auth = await getCurrentAuthorizedContext(['super_admin', 'organization_admin'])
   if (auth.error !== null) return
   if (targetUserId === auth.userId) return
+
+  let supabaseAdmin
+  try {
+    supabaseAdmin = createAdminClient()
+  } catch {
+    return
+  }
 
   const { data: target } = await supabaseAdmin
     .from('user_profiles')
