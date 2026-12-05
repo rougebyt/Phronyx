@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getAiInsightsSummary, getRecommendationsByModel } from '@/features/ai-core/queries'
 import { ScoreRing } from '@/features/ai-core/confidence-badge'
+import { getModelDescriptor, getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
 
 interface AiPageProps {
@@ -16,14 +17,6 @@ const TABS = [
   { key: 'resources',   label: 'Resource Allocation',   model: 'resource_allocation', entity: 'school'  },
 ]
 
-const RISK_COLOR = (score: number) =>
-  score >= 70 ? 'text-red-400' : score >= 50 ? 'text-amber-400' : 'text-emerald-400'
-
-const RISK_BG = (score: number) =>
-  score >= 70 ? 'bg-red-500/10 border-red-500/20' :
-  score >= 50 ? 'bg-amber-500/10 border-amber-500/20' :
-  'bg-emerald-500/10 border-emerald-500/20'
-
 export default async function AiInsightsPage({ searchParams }: AiPageProps) {
 
   const sp = await searchParams
@@ -31,6 +24,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
   const page = parseInt(sp.page ?? '1')
 
   const tab = TABS.find((t) => t.key === activeTab) ?? TABS[0]!
+  const activeModelMeta = getModelDescriptor(tab.model)
 
   const [summary, recommendations] = await Promise.all([
     getAiInsightsSummary(),
@@ -106,6 +100,23 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
         ))}
       </div>
 
+      {/* Active model scale legend */}
+      <div className="rounded-xl border border-white/5 bg-[#0d1117] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div>
+          <span className="font-medium text-slate-200">{activeModelMeta.scoreUnitLabel}</span>
+          <span className="text-slate-500"> — {activeModelMeta.scaleHint}</span>
+        </div>
+        <div className="flex items-center gap-3 text-[11px]">
+          <span className={activeModelMeta.higherIsBetter ? 'text-emerald-400' : 'text-red-400'}>
+            70–100: {activeModelMeta.bands.high}
+          </span>
+          <span className="text-amber-400">50–69: {activeModelMeta.bands.medium}</span>
+          <span className={activeModelMeta.higherIsBetter ? 'text-red-400' : 'text-emerald-400'}>
+            0–49: {activeModelMeta.bands.low}
+          </span>
+        </div>
+      </div>
+
       {/* Recommendations list */}
       {recommendations.data.length === 0 ? (
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-12 text-center">
@@ -114,14 +125,16 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
         </div>
       ) : (
         <div className="space-y-3">
-          {recommendations.data.map((reco) => (
-            <div key={reco.id} className={`rounded-2xl border p-5 ${RISK_BG(reco.score)}`}>
+          {recommendations.data.map((reco) => {
+            const scoreMeta = getModelScoreMeta(tab.model, reco.score)
+            return (
+            <div key={reco.id} className={`rounded-2xl border p-5 ${scoreMeta.bgClass}`}>
               <div className="flex items-start gap-5">
 
                 {/* Score ring */}
                 <div className="relative shrink-0 flex items-center justify-center">
-                  <ScoreRing score={reco.score} size="md" />
-                  <span className={`absolute text-sm font-bold tabular-nums ${RISK_COLOR(reco.score)}`}>
+                  <ScoreRing score={reco.score} size="md" higherIsBetter={scoreMeta.higherIsBetter} />
+                  <span className={`absolute text-sm font-bold tabular-nums ${scoreMeta.textClass}`}>
                     {reco.score.toFixed(0)}
                   </span>
                 </div>
@@ -132,6 +145,9 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
                     <p className="text-white font-semibold text-sm">
                       {reco.entity_name ?? reco.entity_id.slice(0, 8)}
                     </p>
+                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${scoreMeta.badgeClass}`}>
+                      {scoreMeta.bandLabel}
+                    </span>
                     {reco.entity_meta?.grade_level && (
                       <span className="text-slate-500 text-xs">Grade {reco.entity_meta.grade_level}</span>
                     )}
@@ -180,7 +196,8 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
                 </div>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

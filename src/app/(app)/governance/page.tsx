@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { getGovernanceSummary, getPendingRecommendations, getAuditLog } from '@/features/governance/queries'
+import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { Pagination } from '@/components/shared/pagination'
 import { ExportCsvButton } from '@/components/shared/export-csv-button'
 
@@ -125,12 +126,19 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
                         )}
                       </td>
                       <td className="px-5 py-4">
-                        <span className={`text-sm font-bold tabular-nums ${
-                          reco.score >= 70 ? 'text-red-400' :
-                          reco.score >= 50 ? 'text-amber-400' : 'text-emerald-400'
-                        }`}>
-                          {reco.score?.toFixed(0)}/100
-                        </span>
+                        {(() => {
+                          const meta = getModelScoreMeta(reco.model_name, reco.score ?? 0)
+                          return (
+                            <div className="flex items-center gap-2">
+                              <span className={`text-sm font-bold tabular-nums ${meta.textClass}`}>
+                                {reco.score?.toFixed(0)}/100
+                              </span>
+                              <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
+                                {meta.bandLabel}
+                              </span>
+                            </div>
+                          )
+                        })()}
                       </td>
                       <td className="px-5 py-4">
                         <span className="text-slate-400 text-sm">

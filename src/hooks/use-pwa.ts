@@ -89,7 +89,7 @@ export function usePWA(): PWAState {
   const registerSW = useCallback(() => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { updateViaCache: 'none' })
         .then((reg) => {
           console.log('[App] Service worker registered', reg.scope)
         })

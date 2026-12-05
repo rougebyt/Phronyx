@@ -4,6 +4,7 @@ import { getRecommendationById } from '@/features/ai-core/queries'
 import { ShapChart } from '@/features/ai-core/shap-chart'
 import { ScoreRing } from '@/features/ai-core/confidence-badge'
 import { DecisionForm } from '@/features/ai-core/decision-form'
+import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { createClient } from '@/lib/supabase/server'
 
 interface RecommendationDetailPageProps {
@@ -50,6 +51,7 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
     description:  'AI-generated insight requiring human review.',
     entity_label: 'Entity',
   }
+  const scoreMeta = getModelScoreMeta(modelRegistry?.model_name, reco.score)
 
   // Get entity details
   const supabase = await createClient()
@@ -135,17 +137,21 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
         <div className="lg:col-span-1 space-y-4">
           <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 flex flex-col items-center gap-4">
             <div className="relative flex items-center justify-center">
-              <ScoreRing score={reco.score} size="lg" />
+              <ScoreRing score={reco.score} size="lg" higherIsBetter={scoreMeta.higherIsBetter} />
               <div className="absolute text-center">
-                <p className={`text-3xl font-bold tabular-nums ${
-                  reco.score >= 70 ? 'text-red-400' :
-                  reco.score >= 50 ? 'text-amber-400' : 'text-emerald-400'
-                }`}>{reco.score.toFixed(0)}</p>
+                <p className={`text-3xl font-bold tabular-nums ${scoreMeta.textClass}`}>{reco.score.toFixed(0)}</p>
                 <p className="text-slate-600 text-[10px]">/100</p>
               </div>
             </div>
             <div className="w-full space-y-2 text-center">
-              <p className="text-slate-300 text-sm font-medium">{modelInfo.title}</p>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <p className="text-slate-300 text-sm font-medium">{modelInfo.title}</p>
+                <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${scoreMeta.badgeClass}`}>
+                  {scoreMeta.bandLabel}
+                </span>
+              </div>
+              <p className="text-slate-400 text-xs">{scoreMeta.scoreUnitLabel}</p>
+              <p className="text-slate-500 text-[11px] leading-relaxed">{scoreMeta.scaleHint}</p>
               {reco.confidence_band_low != null && reco.confidence_band_high != null && (
                 <p className="text-slate-600 text-xs">
                   Range: {reco.confidence_band_low.toFixed(0)}-{reco.confidence_band_high.toFixed(0)}
@@ -218,7 +224,11 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
           {/* SHAP chart */}
           {reco.shap_drivers && reco.shap_drivers.length > 0 && (
             <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5">
-              <ShapChart drivers={reco.shap_drivers} maxDrivers={7} />
+              <ShapChart
+                drivers={reco.shap_drivers}
+                maxDrivers={7}
+                higherIsBetter={scoreMeta.higherIsBetter}
+              />
             </div>
           )}
 

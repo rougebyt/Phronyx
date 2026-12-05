@@ -1,25 +1,31 @@
 // Education Platform Service Worker
 // Handles offline attendance submission queue
 
-const CACHE_NAME = 'education-platform-v1'
+const CACHE_NAME = 'education-platform-v2'
 const OFFLINE_QUEUE_DB = 'education-offline-queue'
 const OFFLINE_QUEUE_STORE = 'attendance-queue'
 
-// Assets to cache for offline use
+// Assets to pre-cache for offline fallback in production
 const STATIC_ASSETS = [
   '/attendance',
   '/dashboard',
 ]
 
+function isLocalDevHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+}
+
 // ── Install ───────────────────────────────────────────────────
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch(() => {
-        // Non-fatal — assets may not exist yet
+  if (!isLocalDevHost(self.location.hostname)) {
+    event.waitUntil(
+      caches.open(CACHE_NAME).then((cache) => {
+        return cache.addAll(STATIC_ASSETS).catch(() => {
+          // Non-fatal — assets may not exist yet
+        })
       })
-    })
-  )
+    )
+  }
   self.skipWaiting()
 })
 
@@ -37,8 +43,10 @@ self.addEventListener('activate', (event) => {
   self.clients.claim()
 })
 
-// ── Fetch — Network first, cache fallback ─────────────────────
+// ── Fetch — Network first, never serve stale chunks ──────────
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return
+
   const url = new URL(event.request.url)
 
   // Let Supabase API calls through — never cache them
@@ -54,13 +62,31 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // For navigation requests — network first, cache fallback
+  // Only manage same-origin requests
+  if (url.origin !== self.location.origin) return
+
+  // In local dev, never intercept or cache Next.js chunks/CSS/HMR/RSC requests
+  if (isLocalDevHost(url.hostname)) return
+
+  // Never cache dynamic Next.js RSC payloads, API handlers, or auth callbacks
+  if (
+    url.searchParams.has('_rsc') ||
+    event.request.headers.get('RSC') === '1' ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/auth/')
+  ) {
+    return
+  }
+
+  // For navigation requests — network first, cache fallback when offline
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          const clone = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
+          if (response.ok && response.type === 'basic') {
+            const clone = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
+          }
           return response
         })
         .catch(() => caches.match(event.request).then((cached) => cached ?? caches.match('/attendance')))
@@ -68,18 +94,17 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Static assets — cache first
+  // Static assets — network first so deployments never hydrate against stale JS/CSS
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached
-      return fetch(event.request).then((response) => {
-        if (response.ok) {
+    fetch(event.request)
+      .then((response) => {
+        if (response.ok && response.type === 'basic') {
           const clone = response.clone()
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
         }
         return response
       })
-    })
+      .catch(() => caches.match(event.request))
   )
 })
 

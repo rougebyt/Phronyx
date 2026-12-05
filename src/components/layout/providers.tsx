@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 interface ProvidersProps {
   children: ReactNode
@@ -28,6 +28,22 @@ export function Providers({ children }: ProvidersProps) {
         },
       })
   )
+
+  useEffect(() => {
+    // Purge legacy v1 SW cache that served stale _next/static JS/CSS chunks
+    if (typeof window !== 'undefined') {
+      if ('caches' in window) {
+        caches.delete('education-platform-v1').catch(() => {})
+      }
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((reg) => {
+            reg.update().catch(() => {})
+          })
+        }).catch(() => {})
+      }
+    }
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>
