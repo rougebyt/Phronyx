@@ -109,29 +109,42 @@ export async function completeFirstAdminSetup(
 
   const { data: profile, error: profileError } = await supabase
     .from('user_profiles')
-    .select('role, must_change_credentials')
+    .select('role, must_change_credentials, is_active')
     .eq('id', user.id)
     .maybeSingle()
 
-  if (profileError || !profile?.must_change_credentials || profile.role !== 'super_admin') {
-    return { error: 'First-administrator setup is not available for this account.', success: false }
+  if (profileError || !profile?.must_change_credentials || !profile.is_active) {
+    return { error: 'Credential setup is not available for this account.', success: false }
   }
 
-  const { error: authError } = await supabase.auth.updateUser({
-    email: parsed.data.email,
+  const updatePayload: { email?: string; password: string; data: { full_name: string } } = {
     password: parsed.data.password,
     data: { full_name: parsed.data.full_name },
-  })
+  }
+  if (profile.role === 'super_admin' && parsed.data.email !== user.email) {
+    updatePayload.email = parsed.data.email
+  }
+
+  const { error: authError } = await supabase.auth.updateUser(updatePayload)
 
   if (authError) {
     return { error: 'Could not update credentials. Use a stronger password and try again.', success: false }
   }
 
-  const { error: rpcError } = await supabase.rpc('complete_admin_bootstrap', {
+  const { error: rpcError } = await supabase.rpc('complete_credential_setup', {
     p_full_name: parsed.data.full_name,
   })
 
   if (rpcError) {
+    if (profile.role === 'super_admin') {
+      const { error: legacyRpcError } = await supabase.rpc('complete_admin_bootstrap', {
+        p_full_name: parsed.data.full_name,
+      })
+      if (!legacyRpcError) {
+        revalidatePath('/', 'layout')
+        redirect('/dashboard')
+      }
+    }
     return { error: 'Credentials changed, but the setup profile could not be finalized.', success: false }
   }
 

@@ -7,6 +7,7 @@ interface UnitOption {
   id: string
   name: string
   code: string | null
+  path?: string
 }
 
 const initialState: CreateSchoolState = { error: null, success: false }
@@ -84,7 +85,7 @@ export function AddSchoolModal({ units }: { units: UnitOption[] }) {
                     <option value="">Select unit...</option>
                     {units.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.name}{u.code ? ` (${u.code})` : ''}
+                        {u.path ?? u.name}{u.code ? ` (${u.code})` : ''}
                       </option>
                     ))}
                   </select>

@@ -15,19 +15,24 @@ export default async function SetupPage() {
     .single()
 
   if (!profile?.must_change_credentials) redirect('/dashboard')
-  if (profile.role !== 'super_admin') redirect('/dashboard')
+
+  const isBootstrapSuperAdmin = profile.role === 'super_admin'
 
   return (
     <div className="min-h-screen bg-[#0a0f1e] flex items-center justify-center p-6">
       <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1117] p-8">
         <h1 className="text-2xl font-bold text-white" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-          Secure the administrator account
+          {isBootstrapSuperAdmin ? 'Secure the administrator account' : 'Set up your account'}
         </h1>
         <p className="mt-2 text-sm text-slate-400">
-          Replace the temporary credentials before using the platform.
+          Replace your temporary credentials before accessing the platform.
         </p>
 
-        <SetupForm email={user.email ?? ''} fullName={profile.full_name} />
+        <SetupForm
+          email={user.email ?? ''}
+          fullName={profile.full_name}
+          allowEmailChange={isBootstrapSuperAdmin}
+        />
 
         <p className="mt-6 text-xs text-slate-600">
           Restricted setup. No public account registration is enabled.

@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import { buildScopedUnitOptions, type HierarchyLevelNode, type HierarchyUnitNode } from '@/lib/hierarchy/tree'
 import type { School, SchoolType, OperationalStatus } from '@/types'
 
 export interface SchoolWithUnit extends School {
@@ -128,13 +129,45 @@ export async function getSchoolStats(id: string) {
 
 export async function getOrganizationalUnitsForSelect() {
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
 
-  const { data, error } = await supabase
-    .from('organizational_units')
-    .select('id, name, code')
-    .eq('is_active', true)
-    .order('name', { ascending: true })
+  const [profileRes, unitsRes, levelsRes] = await Promise.all([
+    user
+      ? supabase
+          .from('user_profiles')
+          .select('role, organization_id, unit_id')
+          .eq('id', user.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase
+      .from('organizational_units')
+      .select('id, organization_id, parent_unit_id, level_id, name, code, is_active')
+      .eq('is_active', true)
+      .order('name', { ascending: true }),
+    supabase
+      .from('organizational_levels')
+      .select('id, organization_id, name, label, sort_order')
+      .eq('is_active', true),
+  ])
 
-  if (error) throw new Error(error.message)
-  return (data ?? []) as Array<{ id: string; name: string; code: string | null }>
+  if (unitsRes.error) throw new Error(unitsRes.error.message)
+  if (levelsRes.error) throw new Error(levelsRes.error.message)
+
+  const profile = profileRes.data
+  const scoped = buildScopedUnitOptions(
+    (unitsRes.data ?? []) as HierarchyUnitNode[],
+    (levelsRes.data ?? []) as HierarchyLevelNode[],
+    {
+      organizationId: profile?.role === 'super_admin' ? null : (profile?.organization_id ?? null),
+      rootUnitId: profile?.role === 'super_admin' ? null : (profile?.unit_id ?? null),
+      includeRoot: true,
+    }
+  )
+
+  return scoped.map((u) => ({
+    id: u.id,
+    name: u.name,
+    code: u.code,
+    path: u.path,
+  }))
 }

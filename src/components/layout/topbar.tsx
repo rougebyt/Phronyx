@@ -44,15 +44,29 @@ function getPageKey(pathname: string): string {
   return match ? (map[match] ?? 'dashboard') : 'dashboard'
 }
 
-export function TopBar() {
+export function TopBar({ onMenuClick }: { onMenuClick?: () => void }) {
   const pathname = usePathname()
   const { data: profile } = useUserProfile()
   const pageKey = getPageKey(pathname)
   const isAiPage = pathname.includes('/ai') || pathname.includes('/governance')
 
   return (
-    <header className="h-14 border-b border-white/5 bg-[#0d1117]/80 backdrop-blur-sm flex items-center px-6 gap-4 sticky top-0 z-10">
-      <h1 className="text-white font-semibold text-sm flex-1">
+    <header className="h-14 border-b border-white/5 bg-[#0d1117]/80 backdrop-blur-sm flex items-center px-4 sm:px-6 gap-3 sticky top-0 z-10">
+      {onMenuClick && (
+        <button
+          type="button"
+          onClick={onMenuClick}
+          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          aria-label="Open navigation menu"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      )}
+      <h1 className="text-white font-semibold text-sm flex-1 truncate">
         {PAGE_LABELS[pageKey] ?? pageKey}
       </h1>
 

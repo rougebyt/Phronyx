@@ -42,8 +42,16 @@ async function fetchPaged<T>(
 
 export async function getAnalyticsReportData() {
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
 
-  const [schoolsRes, teachersRes, levelsRes, unitsRes, aggRes] = await Promise.all([
+  const [profileRes, schoolsRes, teachersRes, levelsRes, unitsRes, aggRes] = await Promise.all([
+    user
+      ? supabase
+          .from('user_profiles')
+          .select('role, organization_id, unit_id')
+          .eq('id', user.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
     supabase
       .from('schools')
       .select('id, unit_id, school_type, operational_status')
@@ -54,11 +62,11 @@ export async function getAnalyticsReportData() {
       .eq('data_mode', DATA_MODE),
     supabase
       .from('organizational_levels')
-      .select('id, name, label, sort_order')
+      .select('id, organization_id, name, label, sort_order')
       .order('sort_order', { ascending: true }),
     supabase
       .from('organizational_units')
-      .select('id, parent_unit_id, level_id, name')
+      .select('id, organization_id, parent_unit_id, level_id, name')
       .eq('is_active', true),
     supabase
       .from('mv_school_aggregate_features')
@@ -127,29 +135,51 @@ export async function getAnalyticsReportData() {
     }))
     .sort((a, b) => a.subject.localeCompare(b.subject))
 
-  // Hierarchical unit rollup: map each school's unit up to the intermediate level (sort_order === 1 if available, else root/self)
+  // Hierarchical unit rollup:
+  // - If scoped to a unit_id, roll up to immediate child units beneath the user's root unit.
+  // - Otherwise roll up to the second level (e.g. State/County) when multiple levels exist.
   const levels = levelsRes.data ?? []
   const units = unitsRes.data ?? []
   const unitMap = new Map(units.map((u) => [u.id, u]))
   const levelMap = new Map(levels.map((l) => [l.id, l]))
+  const callerUnitId = profileRes.data?.role === 'super_admin' ? null : (profileRes.data?.unit_id ?? null)
 
-  const targetSortOrder = levels.length >= 2 ? levels[1]!.sort_order : (levels[0]?.sort_order ?? 0)
   function resolveRollupUnit(unitId: string): { id: string; name: string; level_label: string } | null {
+    const chain: Array<{ id: string; parent_unit_id: string | null; level_id: string; name: string }> = []
     let cursor = unitMap.get(unitId)
-    let safety = 0
-    while (cursor && safety < 16) {
-      const lvl = levelMap.get(cursor.level_id)
-      if (!cursor.parent_unit_id || (lvl && lvl.sort_order <= targetSortOrder)) {
-        return {
-          id: cursor.id,
-          name: cursor.name,
-          level_label: lvl?.label ?? 'Unit',
-        }
-      }
-      cursor = unitMap.get(cursor.parent_unit_id)
-      safety++
+    const seen = new Set<string>()
+    while (cursor && !seen.has(cursor.id)) {
+      seen.add(cursor.id)
+      chain.unshift(cursor)
+      cursor = cursor.parent_unit_id ? unitMap.get(cursor.parent_unit_id) : undefined
     }
-    return null
+    if (chain.length === 0) return null
+
+    if (callerUnitId) {
+      const rootIdx = chain.findIndex((u) => u.id === callerUnitId)
+      const target = rootIdx >= 0 ? (chain[rootIdx + 1] ?? chain[rootIdx]!) : chain[chain.length - 1]!
+      const lvl = levelMap.get(target.level_id)
+      return { id: target.id, name: target.name, level_label: lvl?.label ?? 'Unit' }
+    }
+
+    const orgLevels = levels
+      .filter((l) => l.organization_id === unitMap.get(chain[0]!.id)?.organization_id)
+      .sort((a, b) => a.sort_order - b.sort_order)
+    const targetSortOrder = orgLevels.length >= 2 ? orgLevels[1]!.sort_order : (orgLevels[0]?.sort_order ?? 0)
+
+    let chosen = chain[chain.length - 1]!
+    for (const node of chain) {
+      const lvl = levelMap.get(node.level_id)
+      if (!node.parent_unit_id || (lvl && lvl.sort_order <= targetSortOrder)) {
+        chosen = node
+      }
+    }
+    const lvl = levelMap.get(chosen.level_id)
+    return {
+      id: chosen.id,
+      name: chosen.name,
+      level_label: lvl?.label ?? 'Unit',
+    }
   }
 
   const aggBySchool = new Map((aggRes.data ?? []).map((a) => [String(a.school_id), a]))

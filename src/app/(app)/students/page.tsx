@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { getStudents } from '@/features/students/queries'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { AddStudentModal } from '@/features/students/add-student-modal'
+import { BulkImportStudentsModal } from '@/features/students/bulk-import-modal'
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
 import { Pagination } from '@/components/shared/pagination'
@@ -71,7 +72,12 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
             {count.toLocaleString()} students
           </p>
         </div>
-        {canCreate && <AddStudentModal schools={schools} defaultDate={today} />}
+        {canCreate && (
+          <div className="flex items-center gap-2">
+            <BulkImportStudentsModal schools={schools} defaultDate={today} />
+            <AddStudentModal schools={schools} defaultDate={today} />
+          </div>
+        )}
       </div>
 
       <form method="GET" className="flex items-center gap-3 flex-wrap">

@@ -8,6 +8,7 @@ import {
 } from '@/features/students/queries'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { EditStudentModal } from '@/features/students/edit-student-modal'
+import { RecordOutcomeModal } from '@/features/students/record-outcome-modal'
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { Badge } from '@/components/shared/badge'
 
@@ -72,6 +73,9 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
     role === 'organization_admin' ||
     role === 'unit_admin' ||
     role === 'institution_admin'
+  const canRecordOutcome = canEdit || role === 'teacher'
+  const now = new Date()
+  const defaultTerm = `${now.getFullYear()}-T${Math.floor(now.getMonth() / 4) + 1}`
 
   const attendanceRate = attendance?.attendance_rate
   const attendanceHighlight =
@@ -136,9 +140,12 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
             </Link>
           )}
         </div>
-        {canEdit && (
-          <div className="shrink-0">
-            <EditStudentModal student={student} schools={schools} />
+        {(canEdit || canRecordOutcome) && (
+          <div className="shrink-0 flex items-center gap-2 flex-wrap">
+            {canRecordOutcome && (
+              <RecordOutcomeModal studentId={student.id} schoolId={student.school_id} defaultTerm={defaultTerm} />
+            )}
+            {canEdit && <EditStudentModal student={student} schools={schools} />}
           </div>
         )}
       </div>

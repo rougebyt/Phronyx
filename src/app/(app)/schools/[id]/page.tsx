@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getSchoolById, getSchoolStats } from '@/features/schools/queries'
 import { EditSchoolModal } from '@/features/schools/edit-school-modal'
+import { RecalculateQualityButton } from '@/features/schools/recalculate-quality-button'
 import { getCurrentUserRole } from '@/lib/auth/permissions'
 import { SchoolStatusBadge, SchoolTypeBadge, QualityBadge } from '@/components/shared/badge'
 
@@ -79,13 +80,16 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
         </div>
 
         {/* Data quality badge */}
-        {stats?.quality_score && (
+        {(stats?.quality_score || canEdit) && (
           <div className="rounded-xl border border-white/10 bg-[#0d1117] p-4 text-right">
             <p className="text-slate-500 text-xs mb-1">Data Quality</p>
-            <QualityBadge score={stats.quality_score.composite_score} />
-            <p className="text-slate-600 text-[10px] mt-1">
-              Last scored {new Date(stats.quality_score.scored_at).toLocaleDateString()}
-            </p>
+            <QualityBadge score={stats?.quality_score?.composite_score ?? null} />
+            {stats?.quality_score && (
+              <p className="text-slate-600 text-[10px] mt-1">
+                Last scored {new Date(stats.quality_score.scored_at).toLocaleDateString()}
+              </p>
+            )}
+            {canEdit && <RecalculateQualityButton schoolId={school.id} />}
           </div>
         )}
       </div>

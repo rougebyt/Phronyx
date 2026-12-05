@@ -1,8 +1,46 @@
 # Education Intelligence Platform
 
-A generic, English-only education data management, analytics, and decision-support platform built with Next.js and Supabase. It supports configurable organizational hierarchies, scoped roles, schools, teachers, students, attendance, inventory, documents, advisory AI insights, policy simulation, governance review, and ML model monitoring.
+A generic, English-only education data management, analytics, and decision-support platform built with Next.js and Supabase. It supports configurable multi-branch organizational hierarchies, delegated scoped roles, schools, teachers, students, attendance, inventory, documents, advisory AI insights, policy simulation, governance review, and ML model monitoring.
 
 Synthetic demo data is clearly separated from operational data. AI outputs are advisory and require human review; they are not guaranteed outcomes or authoritative decisions.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Web["Next.js 16 App Router"]
+    UI["Pages & Recharts Dashboards"]
+    SA["Server Actions & Proxy Auth"]
+  end
+
+  subgraph Supa["Supabase"]
+    Auth["Auth & Scoped Profiles"]
+    PG["Postgres + Recursive RLS + Views"]
+    Store["Private Storage Bucket"]
+  end
+
+  subgraph ML["Offline Python ML Pipeline"]
+    Gen["generate.py (Synthetic Seeder)"]
+    Train["train_all.py (XGBoost / LightGBM / RF)"]
+    Infer["run_inference.py (SHAP + PSI Drift)"]
+  end
+
+  UI --> SA
+  SA --> Auth
+  SA --> PG
+  SA --> Store
+  PG --> Gen
+  PG --> Train
+  Train --> Infer
+  Infer --> PG
+```
+
+## Screenshots
+
+<!-- Add captured screenshots under docs/screenshots/ and link them here -->
+| Overview | AI Insights & SHAP | Policy Simulation | Analytics Rollup |
+| --- | --- | --- | --- |
+| _Coming soon_ | _Coming soon_ | _Coming soon_ | _Coming soon_ |
 
 ## Features
 
@@ -200,6 +238,13 @@ npm run lint
 npm test
 npm run build
 python3 -m py_compile ml/notebooks/*.py
+.venv/bin/python -m pytest ml/tests
+```
+
+To verify multi-branch RLS isolation against a local Supabase instance:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify_rls.sql
 ```
 
 ## Security and Privacy

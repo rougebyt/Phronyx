@@ -1,69 +1,161 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import {
+  buildScopedUnitOptions,
+  buildUnitPath,
+  collectDescendantUnitIds,
+  type HierarchyLevelNode,
+  type HierarchyUnitNode,
+  type UnitOptionWithPath,
+} from '@/lib/hierarchy/tree'
+import { canAccessUserManagement, isUserWithinCallerSubtree, type ScopeActor } from './delegation'
 import type { UserProfile, UserRole } from '@/types'
 
 export interface ManagedUserRow extends UserProfile {
   email: string | null
   organization_name: string | null
   unit_name: string | null
+  unit_path: string | null
   school_name: string | null
 }
 
-export async function getManagedUsers(callerRole: UserRole, callerOrgId: string | null) {
-  if (callerRole !== 'super_admin' && callerRole !== 'organization_admin') {
-    return []
-  }
-
-  const supabaseAdmin = createAdminClient()
-
-  let profileQuery = supabaseAdmin
-    .from('user_profiles')
-    .select('*')
-    .order('created_at', { ascending: false })
-
-  if (callerRole === 'organization_admin') {
-    if (!callerOrgId) return []
-    profileQuery = profileQuery.eq('organization_id', callerOrgId)
-  }
-
-  const [profilesRes, authUsersRes, orgsRes, unitsRes, schoolsRes] = await Promise.all([
-    profileQuery,
-    supabaseAdmin.auth.admin.listUsers({ perPage: 200 }),
-    supabaseAdmin.from('organizations').select('id, name'),
-    supabaseAdmin.from('organizational_units').select('id, name'),
-    supabaseAdmin.from('schools').select('id, name'),
-  ])
-
-  const emailMap = new Map(
-    (authUsersRes.data?.users ?? []).map((u) => [u.id, u.email ?? null])
-  )
-  const orgMap = new Map((orgsRes.data ?? []).map((o) => [o.id, o.name]))
-  const unitMap = new Map((unitsRes.data ?? []).map((u) => [u.id, u.name]))
-  const schoolMap = new Map((schoolsRes.data ?? []).map((s) => [s.id, s.name]))
-
-  return ((profilesRes.data ?? []) as UserProfile[]).map((p) => ({
-    ...p,
-    email: emailMap.get(p.id) ?? null,
-    organization_name: p.organization_id ? (orgMap.get(p.organization_id) ?? null) : null,
-    unit_name: p.unit_id ? (unitMap.get(p.unit_id) ?? null) : null,
-    school_name: p.school_id ? (schoolMap.get(p.school_id) ?? null) : null,
-  })) as ManagedUserRow[]
+export interface HierarchyOverviewData {
+  organizations: Array<{ id: string; name: string; code: string | null }>
+  levels: HierarchyLevelNode[]
+  units: UnitOptionWithPath[]
 }
 
-export async function getAdminScopeOptions(callerRole: UserRole, callerOrgId: string | null) {
-  const supabaseAdmin = createAdminClient()
-  let orgQuery = supabaseAdmin.from('organizations').select('id, name').eq('is_active', true).order('name')
-  let unitQuery = supabaseAdmin.from('organizational_units').select('id, name, organization_id').eq('is_active', true).order('name')
-  const schoolQuery = supabaseAdmin.from('schools').select('id, name').eq('operational_status', 'active').order('name')
+export async function getOwnScopeLabels(profile: {
+  organization_id: string | null
+  unit_id: string | null
+  school_id: string | null
+}) {
+  const supabase = await createClient()
+  const [orgRes, unitsRes, schoolRes] = await Promise.all([
+    profile.organization_id
+      ? supabase.from('organizations').select('name').eq('id', profile.organization_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    profile.unit_id
+      ? supabase.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code')
+      : Promise.resolve({ data: [] }),
+    profile.school_id
+      ? supabase.from('schools').select('name').eq('id', profile.school_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
 
-  if (callerRole === 'organization_admin' && callerOrgId) {
-    orgQuery = orgQuery.eq('id', callerOrgId)
-    unitQuery = unitQuery.eq('organization_id', callerOrgId)
+  let unitPath: string | null = null
+  if (profile.unit_id && unitsRes.data && unitsRes.data.length > 0) {
+    const unitMap = new Map((unitsRes.data as HierarchyUnitNode[]).map((u) => [u.id, u]))
+    unitPath = buildUnitPath(profile.unit_id, unitMap).path || null
   }
 
-  const [orgs, units, schools] = await Promise.all([orgQuery, unitQuery, schoolQuery])
   return {
-    organizations: (orgs.data ?? []) as Array<{ id: string; name: string }>,
-    units: (units.data ?? []) as Array<{ id: string; name: string; organization_id: string }>,
-    schools: (schools.data ?? []) as Array<{ id: string; name: string }>,
+    organization_name: orgRes.data?.name ?? null,
+    unit_path: unitPath,
+    school_name: schoolRes.data?.name ?? null,
+  }
+}
+
+export async function getSettingsAdminData(caller: ScopeActor) {
+  const supabaseAdmin = createAdminClient()
+
+  const [orgsRes, levelsRes, unitsRes, schoolsRes] = await Promise.all([
+    supabaseAdmin.from('organizations').select('id, name, code').eq('is_active', true).order('name'),
+    supabaseAdmin.from('organizational_levels').select('id, organization_id, name, label, sort_order').eq('is_active', true).order('sort_order'),
+    supabaseAdmin.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code, is_active').eq('is_active', true),
+    supabaseAdmin.from('schools').select('id, name, unit_id').eq('operational_status', 'active').order('name'),
+  ])
+
+  const orgs = (orgsRes.data ?? []) as Array<{ id: string; name: string; code: string | null }>
+  const levels = (levelsRes.data ?? []) as HierarchyLevelNode[]
+  const units = (unitsRes.data ?? []) as HierarchyUnitNode[]
+  const schools = (schoolsRes.data ?? []) as Array<{ id: string; name: string; unit_id: string }>
+
+  const unitById = new Map(units.map((u) => [u.id, u]))
+  const orgMap = new Map(orgs.map((o) => [o.id, o.name]))
+  const schoolMap = new Map(schools.map((s) => [s.id, s.name]))
+
+  const orgFilter = caller.role === 'super_admin' ? null : caller.organization_id
+  const unitFilter = caller.role === 'super_admin' || caller.role === 'organization_admin' ? null : caller.unit_id
+
+  // Units visible in hierarchy explorer (includes caller root)
+  const hierarchyUnits = buildScopedUnitOptions(units, levels, {
+    organizationId: orgFilter,
+    rootUnitId: unitFilter,
+    includeRoot: true,
+  })
+
+  // Unit options strictly assignable when creating/editing subordinate users
+  const assignableUnits =
+    caller.role === 'unit_admin' && caller.unit_id
+      ? buildScopedUnitOptions(units, levels, {
+          organizationId: caller.organization_id,
+          rootUnitId: caller.unit_id,
+          includeRoot: true,
+        })
+      : hierarchyUnits
+
+  const allowedSchoolUnitIds =
+    caller.role === 'unit_admin' && caller.unit_id
+      ? collectDescendantUnitIds(units, caller.unit_id, { includeRoot: true })
+      : null
+
+  const scopedSchools = schools.filter((s) => {
+    if (caller.role === 'institution_admin') return s.id === caller.school_id
+    if (allowedSchoolUnitIds) return allowedSchoolUnitIds.has(s.unit_id)
+    if (orgFilter) return unitById.get(s.unit_id)?.organization_id === orgFilter
+    return true
+  })
+
+  const scopedOrgs = orgFilter ? orgs.filter((o) => o.id === orgFilter) : orgs
+  const scopedLevels = orgFilter ? levels.filter((l) => l.organization_id === orgFilter) : levels
+
+  let managedUsers: ManagedUserRow[] = []
+  if (canAccessUserManagement(caller.role)) {
+    const [profilesRes, authUsersRes] = await Promise.all([
+      supabaseAdmin.from('user_profiles').select('*').order('created_at', { ascending: false }),
+      supabaseAdmin.auth.admin.listUsers({ perPage: 500 }),
+    ])
+
+    const emailMap = new Map((authUsersRes.data?.users ?? []).map((u) => [u.id, u.email ?? null]))
+    managedUsers = ((profilesRes.data ?? []) as UserProfile[])
+      .filter((p) =>
+        isUserWithinCallerSubtree(
+          caller,
+          {
+            id: p.id,
+            role: p.role as UserRole,
+            organization_id: p.organization_id,
+            unit_id: p.unit_id,
+            school_id: p.school_id,
+          },
+          units,
+          schools
+        )
+      )
+      .map((p) => ({
+        ...p,
+        email: emailMap.get(p.id) ?? null,
+        organization_name: p.organization_id ? (orgMap.get(p.organization_id) ?? null) : null,
+        unit_name: p.unit_id ? (unitById.get(p.unit_id)?.name ?? null) : null,
+        unit_path: p.unit_id ? (buildUnitPath(p.unit_id, unitById).path || null) : null,
+        school_name: p.school_id ? (schoolMap.get(p.school_id) ?? null) : null,
+      }))
+  }
+
+  return {
+    managedUsers,
+    scopeOptions: {
+      organizations: scopedOrgs,
+      levels: scopedLevels,
+      units: assignableUnits,
+      hierarchyUnits,
+      schools: scopedSchools.map((s) => ({
+        id: s.id,
+        name: s.name,
+        unit_id: s.unit_id,
+        organization_id: unitById.get(s.unit_id)?.organization_id ?? null,
+      })),
+    },
   }
 }

@@ -5,7 +5,15 @@ import { completeFirstAdminSetup, type SetupActionState } from '@/features/auth/
 
 const initialState: SetupActionState = { error: null, success: false }
 
-export function SetupForm({ email, fullName }: { email: string; fullName: string }) {
+export function SetupForm({
+  email,
+  fullName,
+  allowEmailChange = true,
+}: {
+  email: string
+  fullName: string
+  allowEmailChange?: boolean
+}) {
   const [state, formAction, isPending] = useActionState(completeFirstAdminSetup, initialState)
 
   return (
@@ -23,7 +31,16 @@ export function SetupForm({ email, fullName }: { email: string; fullName: string
 
       <label className="block space-y-1.5">
         <span className="text-xs font-medium uppercase tracking-wider text-slate-300">Email address</span>
-        <input name="email" type="email" defaultValue={email} required className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white" />
+        <input
+          name="email"
+          type="email"
+          defaultValue={email}
+          readOnly={!allowEmailChange}
+          required
+          className={`w-full rounded-xl border border-white/10 px-4 py-3 text-sm text-white ${
+            allowEmailChange ? 'bg-white/5' : 'bg-white/[0.02] text-slate-400 cursor-not-allowed'
+          }`}
+        />
       </label>
 
       <label className="block space-y-1.5">

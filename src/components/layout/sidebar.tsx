@@ -40,86 +40,121 @@ const icons: Record<string, React.ReactNode> = {
   logout:          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>,
 }
 
-export function Sidebar() {
+export function Sidebar({
+  mobileOpen = false,
+  onClose,
+}: {
+  mobileOpen?: boolean
+  onClose?: () => void
+}) {
   const pathname = usePathname()
   const { data: profile } = useUserProfile()
   const navItems = getVisibleNavItems(profile?.role)
 
   function isActive(href: string): boolean {
-    const full = href
-    if (href === '/dashboard') return pathname === full
-    return pathname.startsWith(full)
+    if (href === '/dashboard') return pathname === '/' || pathname === '/dashboard'
+    return pathname === href || pathname.startsWith(`${href}/`)
   }
 
   return (
-    <aside className="w-60 shrink-0 flex flex-col bg-[#0d1117] border-r border-white/5 h-screen sticky top-0">
-      <div className="flex items-center gap-3 px-5 py-5 border-b border-white/5">
-        <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
-          <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" className="w-4 h-4">
-            <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-          </svg>
-        </div>
-        <div>
-          <p className="text-white text-sm font-semibold leading-none">Education Intelligence</p>
-          <p className="text-slate-500 text-[10px] mt-0.5 leading-none">Data and decision support</p>
-        </div>
-      </div>
-
-      <div className="px-4 py-3 border-b border-white/5">
-        <div className={`flex items-center gap-2 rounded-lg px-3 py-2 ${IS_DEMO_MODE ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-green-500/10 border border-green-500/20'}`}>
-          <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${IS_DEMO_MODE ? 'bg-amber-400 animate-pulse' : 'bg-green-400'}`} />
-          <span className={`text-[10px] font-medium tracking-wider uppercase ${IS_DEMO_MODE ? 'text-amber-400' : 'text-green-400'}`}>
-            {IS_DEMO_MODE ? 'Demo Mode' : 'Operational'}
-          </span>
-        </div>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-        {navItems.map((item) => {
-          const active = isActive(item.href)
-          return (
-            <Link key={item.key} href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150 group ${
-                active
-                  ? 'bg-blue-600/15 text-blue-400 border border-blue-500/20'
-                  : 'text-slate-500 hover:text-slate-200 hover:bg-white/5'
-              }`}
-            >
-              <span className={active ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'}>
-                {icons[item.icon]}
-              </span>
-              <span className="font-medium">{NAV_LABELS[item.key] ?? item.key}</span>
-              {active && <div className="ml-auto w-1 h-1 rounded-full bg-blue-400" />}
-            </Link>
-          )
-        })}
-      </nav>
-
-      <div className="border-t border-white/5 p-4">
-        {profile ? (
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 px-1">
-              <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0">
-                <span className="text-blue-400 text-xs font-semibold">
-                  {profile.full_name?.charAt(0)?.toUpperCase() ?? '?'}
-                </span>
-              </div>
-              <div className="min-w-0">
-                <p className="text-white text-xs font-medium truncate">{profile.full_name}</p>
-                <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[profile.role]}</p>
-              </div>
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-60 shrink-0 flex flex-col bg-[#0d1117] border-r border-white/5 h-screen transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3 px-5 py-5 border-b border-white/5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" className="w-4 h-4">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+              </svg>
             </div>
-            <form action={signOutAction}>
-              <button type="submit" className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/5 transition-all duration-150 text-sm">
-                {icons.logout}
-                <span>Sign out</span>
-              </button>
-            </form>
+            <div className="min-w-0">
+              <p className="text-white text-sm font-semibold leading-none truncate">Education Intelligence</p>
+              <p className="text-slate-500 text-[10px] mt-0.5 leading-none truncate">Data and decision support</p>
+            </div>
           </div>
-        ) : (
-          <div className="h-12 rounded-lg bg-white/5 animate-pulse" />
-        )}
-      </div>
-    </aside>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="lg:hidden text-slate-400 hover:text-white p-1"
+              aria-label="Close navigation menu"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+                <path d="M18 6L6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          )}
+        </div>
+
+        <div className="px-4 py-3 border-b border-white/5">
+          <div className={`flex items-center gap-2 rounded-lg px-3 py-2 ${IS_DEMO_MODE ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-green-500/10 border border-green-500/20'}`}>
+            <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${IS_DEMO_MODE ? 'bg-amber-400 animate-pulse' : 'bg-green-400'}`} />
+            <span className={`text-[10px] font-medium tracking-wider uppercase ${IS_DEMO_MODE ? 'text-amber-400' : 'text-green-400'}`}>
+              {IS_DEMO_MODE ? 'Demo Mode' : 'Operational'}
+            </span>
+          </div>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
+          {navItems.map((item) => {
+            const active = isActive(item.href)
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                onClick={onClose}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150 group ${
+                  active
+                    ? 'bg-blue-600/15 text-blue-400 border border-blue-500/20'
+                    : 'text-slate-500 hover:text-slate-200 hover:bg-white/5'
+                }`}
+              >
+                <span className={active ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'}>
+                  {icons[item.icon]}
+                </span>
+                <span className="font-medium">{NAV_LABELS[item.key] ?? item.key}</span>
+                {active && <div className="ml-auto w-1 h-1 rounded-full bg-blue-400" />}
+              </Link>
+            )
+          })}
+        </nav>
+
+        <div className="border-t border-white/5 p-4">
+          {profile ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 px-1">
+                <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0">
+                  <span className="text-blue-400 text-xs font-semibold">
+                    {profile.full_name?.charAt(0)?.toUpperCase() ?? '?'}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-white text-xs font-medium truncate">{profile.full_name}</p>
+                  <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[profile.role]}</p>
+                </div>
+              </div>
+              <form action={signOutAction}>
+                <button type="submit" className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/5 transition-all duration-150 text-sm">
+                  {icons.logout}
+                  <span>Sign out</span>
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="h-12 rounded-lg bg-white/5 animate-pulse" />
+          )}
+        </div>
+      </aside>
+    </>
   )
 }

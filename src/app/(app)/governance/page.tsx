@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getGovernanceSummary, getPendingRecommendations, getAuditLog } from '@/features/governance/queries'
 import { Pagination } from '@/components/shared/pagination'
+import { ExportCsvButton } from '@/components/shared/export-csv-button'
 
 interface GovernancePageProps {
 
@@ -174,9 +175,26 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
             </div>
           ) : (
             <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
-                <h3 className="text-white font-semibold text-sm">Immutable Decision Audit Log</h3>
-                <span className="text-slate-500 text-xs">{auditLog.count} decisions recorded</span>
+              <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between gap-4 flex-wrap">
+                <div>
+                  <h3 className="text-white font-semibold text-sm">Immutable Decision Audit Log</h3>
+                  <span className="text-slate-500 text-xs">{auditLog.count} decisions recorded</span>
+                </div>
+                <ExportCsvButton
+                  filename={`governance-audit-page-${page}.csv`}
+                  headers={['Decision', 'Entity', 'Model', 'Score', 'Reviewer', 'Role', 'Decided At', 'Justification', 'Override Reason']}
+                  rows={auditLog.data.map((log) => [
+                    log.decision,
+                    log.entity_name,
+                    MODEL_LABELS[log.model_name] ?? log.model_name,
+                    log.score ?? '',
+                    log.decider_name,
+                    log.decider_role,
+                    log.decided_at,
+                    log.justification,
+                    log.override_reason ?? '',
+                  ])}
+                />
               </div>
               <div className="divide-y divide-white/5">
                 {auditLog.data.map((log) => {

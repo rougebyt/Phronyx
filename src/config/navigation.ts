@@ -22,7 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'simulation', href: '/simulation', icon: 'beaker',         roles: ['super_admin','organization_admin','unit_admin'] },
   { key: 'governance', href: '/governance', icon: 'shield-check',   roles: ['super_admin','organization_admin','unit_admin','auditor'] },
   { key: 'monitoring', href: '/monitoring', icon: 'activity',       roles: ['super_admin','analyst'] },
-  { key: 'settings',   href: '/settings',   icon: 'settings',       roles: ['super_admin','organization_admin'] },
+  { key: 'settings',   href: '/settings',   icon: 'settings',       roles: ['super_admin','organization_admin','unit_admin','institution_admin','teacher','analyst','auditor'] },
 ]
 
 export function getVisibleNavItems(role: UserRole | undefined): NavItem[] {

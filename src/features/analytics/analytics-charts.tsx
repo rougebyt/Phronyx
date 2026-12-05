@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ExportCsvButton } from '@/components/shared/export-csv-button'
 import type { GradeGenderPoint, SubjectPerformancePoint, UnitRollupRow } from './queries'
 
 interface AnalyticsChartsProps {
@@ -87,11 +88,27 @@ export function AnalyticsCharts({
       {/* Hierarchical Unit Comparison */}
       {unitRollups.length > 0 && (
         <section className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
-          <div>
-            <h3 className="text-white font-semibold text-sm">Organizational Unit Rollup</h3>
-            <p className="text-slate-500 text-xs mt-0.5">
-              Aggregated enrollment, staffing, and attendance across hierarchy units
-            </p>
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h3 className="text-white font-semibold text-sm">Organizational Unit Rollup</h3>
+              <p className="text-slate-500 text-xs mt-0.5">
+                Aggregated enrollment, staffing, and attendance across hierarchy units
+              </p>
+            </div>
+            <ExportCsvButton
+              filename="analytics-unit-rollup.csv"
+              headers={['Unit', 'Level', 'Schools', 'Students', 'Teachers', 'Student/Teacher Ratio', '30d Attendance %', 'Gender Parity']}
+              rows={unitRollups.map((u) => [
+                u.unit_name,
+                u.level_label,
+                u.school_count,
+                u.total_enrolled,
+                u.total_teachers,
+                u.student_teacher_ratio ?? '',
+                u.avg_attendance_pct ?? '',
+                u.gender_parity_index ?? '',
+              ])}
+            />
           </div>
 
           <div className="h-56 w-full">
