@@ -1,3 +1,4 @@
+import { enforcePageCapability } from '@/lib/auth/permissions'
 import { getSchoolsForSimulation, getSchoolSimulationInput } from '@/features/simulation/queries'
 import { PolicySimulator } from '@/features/simulation/policy-simulator'
 import { SchoolCombobox } from '@/components/shared/school-combobox'
@@ -9,7 +10,7 @@ interface SimulationPageProps {
 }
 
 export default async function SimulationPage({ searchParams }: SimulationPageProps) {
-
+  await enforcePageCapability('simulation:run')
   const sp = await searchParams
 
   const schools = await getSchoolsForSimulation()

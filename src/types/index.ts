@@ -54,6 +54,8 @@ export interface UserProfile {
   school_id: string | null
   is_active: boolean
   must_change_credentials: boolean
+  capability_grants?: string[]
+  capability_revokes?: string[]
   created_at: string
   updated_at: string
 }

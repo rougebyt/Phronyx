@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
-import { useUserProfile } from '@/hooks/use-user-profile'
+import { useCapabilities } from '@/components/auth/capabilities-context'
 import { ROLE_LABELS } from '@/config/navigation'
 import { GlobalSearch } from './global-search'
 
@@ -19,6 +19,7 @@ const PAGE_LABELS: Record<string, string> = {
   simulation: 'Policy Simulation',
   governance: 'Governance',
   monitoring: 'AI Monitoring',
+  access:     'Users & Access',
   settings:   'Settings',
 }
 
@@ -37,6 +38,7 @@ function getPageKey(pathname: string): string {
     '/simulation': 'simulation',
     '/governance': 'governance',
     '/monitoring': 'monitoring',
+    '/access':     'access',
     '/settings':   'settings',
   }
   const match = Object.keys(map).find((key) =>
@@ -47,7 +49,7 @@ function getPageKey(pathname: string): string {
 
 export function TopBar({ onMenuClick }: { onMenuClick?: () => void }) {
   const pathname = usePathname()
-  const { data: profile } = useUserProfile()
+  const { role } = useCapabilities()
   const pageKey = getPageKey(pathname)
   const isAiPage = pathname.includes('/ai') || pathname.includes('/governance')
 
@@ -84,12 +86,12 @@ export function TopBar({ onMenuClick }: { onMenuClick?: () => void }) {
         </div>
       )}
 
-      {profile && profile.role !== 'super_admin' && (
+      {role && role !== 'super_admin' && (
         <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3 h-3 text-slate-400">
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>
           </svg>
-          <span className="text-slate-400 text-xs">{ROLE_LABELS[profile.role]}</span>
+          <span className="text-slate-400 text-xs">{ROLE_LABELS[role]}</span>
         </div>
       )}
     </header>

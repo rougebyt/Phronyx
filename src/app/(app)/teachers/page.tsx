@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { getTeachers } from '@/features/teachers/queries'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { AddTeacherModal } from '@/features/teachers/add-teacher-modal'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { Badge } from '@/components/shared/badge'
 import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
 import { SchoolCombobox } from '@/components/shared/school-combobox'
@@ -44,11 +45,12 @@ const STATUS_VARIANTS: Record<string, 'green' | 'blue' | 'amber' | 'slate' | 're
 }
 
 export default async function TeachersPage({ searchParams }: TeachersPageProps) {
-
+  const { capabilities } = await enforcePageCapability('teachers:view')
   const sp = await searchParams
   const page = parseInt(sp.page ?? '1')
+  const canCreate = hasCapability(capabilities, 'teachers:write')
 
-  const [{ data: teachers, count }, schools, role] = await Promise.all([
+  const [{ data: teachers, count }, schools] = await Promise.all([
     getTeachers({
       page,
       page_size: 25,
@@ -57,15 +59,8 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
       employment_status: sp.status,
       school_id: sp.school_id,
     }),
-    getSchoolsForAttendance().catch(() => []),
-    getCurrentUserRole(),
+    canCreate || true ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
   ])
-
-  const canCreate =
-    role === 'super_admin' ||
-    role === 'organization_admin' ||
-    role === 'unit_admin' ||
-    role === 'institution_admin'
 
   return (
     <div className="space-y-6 max-w-7xl">

@@ -1,104 +1,88 @@
-import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { DATA_MODE, DATA_MODE_LABEL, AI_ADVISORY_DISCLAIMER } from '@/config/data-mode'
-import { canAccessUserManagement } from '@/features/settings/delegation'
-import { getOwnScopeLabels, getSettingsAdminData } from '@/features/settings/queries'
+import { getCallerAuthSession } from '@/lib/auth/permissions'
+import { CAPABILITY_CATALOG, hasCapability } from '@/lib/auth/capabilities'
+import { getOwnScopeLabels } from '@/features/settings/queries'
 import { ChangePasswordForm, ProfileEditorForm } from '@/features/settings/account-settings-forms'
-import { UserManagement } from '@/features/settings/user-management'
-import { HierarchyManager } from '@/features/settings/hierarchy-manager'
-import type { UserRole } from '@/types'
 
 export default async function SettingsPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const { data: profile } = user
-    ? await supabase
-        .from('user_profiles')
-        .select('full_name, role, organization_id, unit_id, school_id, is_active')
-        .eq('id', user.id)
-        .single()
-    : { data: null }
+  const session = await getCallerAuthSession()
+  if (!session) redirect('/sign-in')
 
-  const role = profile?.role as UserRole | undefined
-  const showUserMgmt = canAccessUserManagement(role)
-  const canEditHierarchy = role === 'super_admin' || role === 'organization_admin'
-  const showHierarchyTree = canEditHierarchy || role === 'unit_admin'
+  const { supabase, profile, capabilities } = session
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
 
-  const [scopeLabels, adminData] = await Promise.all([
-    profile
-      ? getOwnScopeLabels({
-          organization_id: profile.organization_id,
-          unit_id: profile.unit_id,
-          school_id: profile.school_id,
-        }).catch(() => ({ organization_name: null, unit_path: null, school_name: null }))
-      : Promise.resolve({ organization_name: null, unit_path: null, school_name: null }),
-    user && role && (showUserMgmt || showHierarchyTree)
-      ? getSettingsAdminData({
-          id: user.id,
-          role,
-          organization_id: profile?.organization_id ?? null,
-          unit_id: profile?.unit_id ?? null,
-          school_id: profile?.school_id ?? null,
-        }).catch(() => ({
-          managedUsers: [],
-          scopeOptions: { organizations: [], levels: [], units: [], hierarchyUnits: [], schools: [] },
-        }))
-      : Promise.resolve({
-          managedUsers: [],
-          scopeOptions: { organizations: [], levels: [], units: [], hierarchyUnits: [], schools: [] },
-        }),
-  ])
+  const scopeLabels = await getOwnScopeLabels({
+    organization_id: profile.organization_id,
+    unit_id: profile.unit_id,
+    school_id: profile.school_id,
+  }).catch(() => ({ organization_name: null, unit_path: null, school_name: null }))
+
+  const activeCapabilityLabels = CAPABILITY_CATALOG.filter((c) =>
+    hasCapability(capabilities, c.key)
+  )
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <div>
-        <h2 className="text-2xl font-bold text-white" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-          Settings
-        </h2>
-        <p className="text-slate-500 text-sm mt-1">Account, security, hierarchy scope, and platform configuration</p>
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h2 className="text-2xl font-bold text-white" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
+            Settings
+          </h2>
+          <p className="text-slate-500 text-sm mt-1">
+            Personal account profile, password security, and workspace configuration
+          </p>
+        </div>
+
+        {(hasCapability(capabilities, 'users:manage') || hasCapability(capabilities, 'hierarchy:manage')) && (
+          <Link
+            href="/access"
+            className="rounded-xl border border-blue-500/20 bg-blue-500/10 hover:bg-blue-500/20 px-4 py-2 text-xs font-medium text-blue-300 transition-colors"
+          >
+            Open Users &amp; Access &rarr;
+          </Link>
+        )}
       </div>
 
-      {/* Account & Scope */}
+      {/* Personal Account & Organizational Scope */}
       <section className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-5">
-        <h3 className="text-white font-semibold text-sm">Account &amp; Organizational Scope</h3>
+        <h3 className="text-white font-semibold text-sm">My Account &amp; Scope</h3>
         <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
-          <div><dt className="text-slate-600 text-xs">Name</dt><dd className="text-slate-200 text-sm mt-1">{profile?.full_name ?? 'N/A'}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Name</dt><dd className="text-slate-200 text-sm mt-1">{profile.full_name}</dd></div>
           <div><dt className="text-slate-600 text-xs">Email</dt><dd className="text-slate-200 text-sm mt-1">{user?.email ?? 'N/A'}</dd></div>
-          <div><dt className="text-slate-600 text-xs">Role</dt><dd className="text-slate-200 text-sm mt-1 capitalize">{profile?.role?.replace(/_/g, ' ') ?? 'N/A'}</dd></div>
-          <div><dt className="text-slate-600 text-xs">Organization</dt><dd className="text-slate-200 text-sm mt-1">{scopeLabels.organization_name ?? (role === 'super_admin' ? 'Global' : 'Unassigned')}</dd></div>
-          <div><dt className="text-slate-600 text-xs">Hierarchy Unit</dt><dd className="text-slate-200 text-sm mt-1">{scopeLabels.unit_path ?? (role === 'super_admin' ? 'All units' : 'N/A')}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Role</dt><dd className="text-slate-200 text-sm mt-1 capitalize">{profile.role.replace(/_/g, ' ')}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Organization</dt><dd className="text-slate-200 text-sm mt-1">{scopeLabels.organization_name ?? (profile.role === 'super_admin' ? 'Global' : 'Unassigned')}</dd></div>
+          <div><dt className="text-slate-600 text-xs">Hierarchy Unit</dt><dd className="text-slate-200 text-sm mt-1">{scopeLabels.unit_path ?? (profile.role === 'super_admin' ? 'All units' : 'N/A')}</dd></div>
           <div><dt className="text-slate-600 text-xs">School</dt><dd className="text-slate-200 text-sm mt-1">{scopeLabels.school_name ?? 'N/A'}</dd></div>
         </dl>
 
-        {profile && <ProfileEditorForm fullName={profile.full_name} />}
+        <ProfileEditorForm fullName={profile.full_name} />
       </section>
 
       {/* In-app Password Change */}
       <ChangePasswordForm />
 
-      {/* Delegated User & Role Management */}
-      {showUserMgmt && user && role && (
-        <UserManagement
-          users={adminData.managedUsers}
-          currentUserId={user.id}
-          callerRole={role}
-          callerOrgId={profile?.organization_id ?? null}
-          callerUnitId={profile?.unit_id ?? null}
-          callerSchoolId={profile?.school_id ?? null}
-          organizations={adminData.scopeOptions.organizations}
-          units={adminData.scopeOptions.units}
-          schools={adminData.scopeOptions.schools}
-        />
-      )}
-
-      {/* Hierarchy Explorer & Unit Creator */}
-      {showHierarchyTree && (
-        <HierarchyManager
-          canEdit={canEditHierarchy}
-          organizations={adminData.scopeOptions.organizations}
-          levels={adminData.scopeOptions.levels}
-          units={adminData.scopeOptions.hierarchyUnits}
-        />
-      )}
+      {/* Read-only summary of caller's active permissions */}
+      <section className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-white font-semibold text-sm">My Active Permissions</h3>
+          <span className="text-xs text-slate-500">{activeCapabilityLabels.length} enabled</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {activeCapabilityLabels.map((cap) => (
+            <span
+              key={cap.key}
+              title={cap.description}
+              className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300"
+            >
+              {cap.label}
+            </span>
+          ))}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-3">

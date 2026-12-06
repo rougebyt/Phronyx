@@ -9,7 +9,8 @@ import {
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { EditStudentModal } from '@/features/students/edit-student-modal'
 import { RecordOutcomeModal } from '@/features/students/record-outcome-modal'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { Badge } from '@/components/shared/badge'
 
 interface StudentDetailPageProps {
@@ -58,22 +59,19 @@ function StatCard({ label, value, sub, highlight }: {
 export default async function StudentDetailPage({ params }: StudentDetailPageProps) {
   const { id } = await params
 
-  const [student, attendance, academic, enrollmentHistory, schools, role] = await Promise.all([
+  const { capabilities } = await enforcePageCapability('students:view')
+  const canEdit = hasCapability(capabilities, 'students:write')
+  const canRecordOutcome = hasCapability(capabilities, 'academics:write')
+
+  const [student, attendance, academic, enrollmentHistory, schools] = await Promise.all([
     getStudentById(id).catch(() => null),
     getStudentAttendanceSummary(id).catch(() => null),
     getStudentAcademicSummary(id).catch(() => null),
     getStudentEnrollmentHistory(id).catch(() => []),
-    getSchoolsForAttendance().catch(() => []),
-    getCurrentUserRole(),
+    canEdit ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
   ])
 
   if (!student) notFound()
-  const canEdit =
-    role === 'super_admin' ||
-    role === 'organization_admin' ||
-    role === 'unit_admin' ||
-    role === 'institution_admin'
-  const canRecordOutcome = canEdit || role === 'teacher'
   const now = new Date()
   const defaultTerm = `${now.getFullYear()}-T${Math.floor(now.getMonth() / 4) + 1}`
 

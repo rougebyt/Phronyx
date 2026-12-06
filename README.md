@@ -183,19 +183,30 @@ The bootstrap command refuses to create a second super-administrator, and public
 
 ## Synthetic Data
 
-Edit `ml/hierarchy.example.json`, which defines organization and hierarchy labels. Run:
+The repository ships a generic template at `ml/hierarchy.example.json` (like `.env.example`). Copy it to a git-ignored local config and customize it for your hierarchy before generating data:
 
 ```bash
-.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json
+cp ml/hierarchy.example.json ml/hierarchy.local.json
 ```
 
-Repeatable generation is seeded. To remove only demo organizations and demo-mode records:
+In `ml/hierarchy.local.json`, set:
+- `"organization"`: Top-level tenant name (for example `"Example Education Network"` or `"Regional Education Bureau"`).
+- `"organization_code"`: Keep a `demo-*` prefix (such as `"demo-example"`) so `--reset-demo` can identify and clean up demo tenants safely.
+- `"levels"`: Ordered top-to-bottom (`Level 1` is created as a single root unit, and deeper levels fan out child units down to schools).
+
+Generate demo schools, teachers, students, attendance, outcomes, inventory, and quality scores:
 
 ```bash
-.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.example.json --reset-demo
+.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json
 ```
 
-The reset option does not select operational records. Demo hierarchy names use `demo-*` organization codes.
+Repeatable generation is seeded (`--scale small`, `medium`, or `large`, or omit `--hierarchy-config` to use `ml/hierarchy.example.json` directly). To wipe demo organizations and demo-mode records before regenerating with a new hierarchy:
+
+```bash
+.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json --reset-demo
+```
+
+The reset option detaches any `user_profiles` linked to the deleted demo organization/units and never deletes operational records. After regenerating demo data, re-run `train_all.py` / `run_inference.py` (or refresh `mv_school_aggregate_features`) and re-assign any test users in **Users & Access** (`/access`).
 
 ## ML Workflows
 

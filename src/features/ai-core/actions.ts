@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
@@ -40,9 +40,10 @@ export async function submitDecisionAction(
     return { error: 'Override reason is required when overriding a recommendation', success: false }
   }
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized', success: false }
+  const auth = await requireAuthorizedCapability('governance:decide')
+  if (auth.error !== null) return { error: auth.error, success: false }
+  const supabase = auth.supabase
+  const user = { id: auth.userId }
 
   // Check recommendation exists and is pending
   const { data: reco } = await supabase

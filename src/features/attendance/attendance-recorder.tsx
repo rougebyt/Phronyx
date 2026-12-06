@@ -15,6 +15,7 @@ interface AttendanceRecorderProps {
   event_date: string
   students: AttendanceStudent[]
   existing: Record<string, { status: string; notes: string | null }>
+  canRecord?: boolean
 }
 
 const STATUS_CONFIG: Record<AttendanceStatus, { label: string; short: string; color: string; bg: string; border: string }> = {
@@ -27,7 +28,7 @@ const STATUS_CONFIG: Record<AttendanceStatus, { label: string; short: string; co
 const initialState: SubmitAttendanceState = { error: null, success: false, submitted_count: 0 }
 
 export function AttendanceRecorder({
-  school_id, school_name, grade_level, event_date, students, existing
+  school_id, school_name, grade_level, event_date, students, existing, canRecord = true,
 }: AttendanceRecorderProps) {
   const { isOnline, queueCount, queueAttendance, syncNow, isSyncing, registerSW } = usePWA()
 
@@ -161,6 +162,7 @@ export function AttendanceRecorder({
       </div>
 
       {/* Quick actions */}
+      {canRecord && (
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-slate-500 text-xs">Mark all:</span>
         {(Object.keys(STATUS_CONFIG) as AttendanceStatus[]).map((status) => {
@@ -176,6 +178,7 @@ export function AttendanceRecorder({
           )
         })}
       </div>
+      )}
 
       {/* Student list */}
       <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-hidden">
@@ -232,9 +235,11 @@ export function AttendanceRecorder({
                     return (
                       <button
                         key={status}
-                        onClick={() => toggle(student.id, status)}
+                        type="button"
+                        disabled={!canRecord}
+                        onClick={() => canRecord && toggle(student.id, status)}
                         title={sCfg.label}
-                        className={`w-8 h-8 rounded-lg border text-xs font-bold transition-all duration-100 ${
+                        className={`w-8 h-8 rounded-lg border text-xs font-bold transition-all duration-100 disabled:cursor-not-allowed ${
                           isSelected
                             ? `${sCfg.bg} ${sCfg.border} ${sCfg.color}`
                             : 'bg-transparent border-white/10 text-slate-600 hover:border-white/20 hover:text-slate-400'
@@ -274,6 +279,7 @@ export function AttendanceRecorder({
         </div>
       )}
 
+      {canRecord && (
       <form action={formAction} className="space-y-0">
         <input type="hidden" name="school_id" value={school_id} />
         <input type="hidden" name="grade_level" value={grade_level} />
@@ -319,6 +325,7 @@ export function AttendanceRecorder({
           )}
         </div>
       </form>
+      )}
     </div>
   )
 }

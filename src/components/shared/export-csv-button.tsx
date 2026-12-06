@@ -1,5 +1,6 @@
 'use client'
 
+import { useCapabilities } from '@/components/auth/capabilities-context'
 import { toCsv } from '@/lib/csv'
 
 interface ExportCsvButtonProps {
@@ -15,6 +16,9 @@ export function ExportCsvButton({
   rows,
   label = 'Export CSV',
 }: ExportCsvButtonProps) {
+  const { has } = useCapabilities()
+  if (!has('reports:export')) return null
+
   function handleDownload() {
     const csv = toCsv(headers, rows)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })

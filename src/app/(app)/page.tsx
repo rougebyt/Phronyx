@@ -1,9 +1,23 @@
 import Link from 'next/link'
+import { getCallerAuthSession } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { IS_DEMO_MODE } from '@/config/data-mode'
 import { getDashboardOverviewData } from '@/features/dashboard/queries'
 import { DashboardCharts } from '@/features/dashboard/dashboard-charts'
 
 export default async function DashboardPage() {
+  const [session, overview] = await Promise.all([
+    getCallerAuthSession(),
+    getDashboardOverviewData(),
+  ])
+  const capabilities = session?.capabilities ?? []
+  const canSeeSchools = hasCapability(capabilities, 'schools:view')
+  const canSeeTeachers = hasCapability(capabilities, 'teachers:view')
+  const canSeeStudents = hasCapability(capabilities, 'students:view')
+  const canSeeGovernance = hasCapability(capabilities, 'governance:view')
+  const canSeeAiOrGov =
+    hasCapability(capabilities, 'ai:view') || canSeeGovernance
+
   const {
     stats,
     attendanceTrend,
@@ -11,55 +25,63 @@ export default async function DashboardPage() {
     facilities,
     schoolSnapshots,
     recentDecisions,
-  } = await getDashboardOverviewData()
+  } = overview
 
   const statCards = [
-    {
-      label: 'Active Schools',
-      value: stats.schools.toLocaleString(),
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
-          <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
-        </svg>
-      ),
-      color: 'blue',
-      sub: stats.avgDataQuality !== null ? `Avg data quality ${stats.avgDataQuality}%` : 'Operational schools',
-    },
-    {
-      label: 'Active Teachers',
-      value: stats.teachers.toLocaleString(),
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
-          <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>
-          <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
-        </svg>
-      ),
-      color: 'violet',
-      sub: 'Currently employed',
-    },
-    {
-      label: 'Enrolled Students',
-      value: stats.students.toLocaleString(),
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
-          <path d="M22 10v6M2 10l10-5 10 5-10 5-10-5z"/>
-          <path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5"/>
-        </svg>
-      ),
-      color: 'emerald',
-      sub: stats.avgAttendance !== null ? `30d avg attendance ${stats.avgAttendance}%` : 'Active enrollment',
-    },
-    {
-      label: 'Pending AI Reviews',
-      value: stats.pendingRecommendations.toLocaleString(),
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
-          <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"/>
-        </svg>
-      ),
-      color: 'amber',
-      sub: 'Awaiting human decision',
-    },
+    ...(canSeeSchools
+      ? [{
+          label: 'Active Schools',
+          value: stats.schools.toLocaleString(),
+          icon: (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
+              <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/>
+            </svg>
+          ),
+          color: 'blue',
+          sub: stats.avgDataQuality !== null ? `Avg data quality ${stats.avgDataQuality}%` : 'Operational schools',
+        }]
+      : []),
+    ...(canSeeTeachers
+      ? [{
+          label: 'Active Teachers',
+          value: stats.teachers.toLocaleString(),
+          icon: (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
+              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+            </svg>
+          ),
+          color: 'violet',
+          sub: 'Currently employed',
+        }]
+      : []),
+    ...(canSeeStudents
+      ? [{
+          label: 'Enrolled Students',
+          value: stats.students.toLocaleString(),
+          icon: (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5-10-5z"/>
+              <path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5"/>
+            </svg>
+          ),
+          color: 'emerald',
+          sub: stats.avgAttendance !== null ? `30d avg attendance ${stats.avgAttendance}%` : 'Active enrollment',
+        }]
+      : []),
+    ...(canSeeAiOrGov
+      ? [{
+          label: 'Pending AI Reviews',
+          value: stats.pendingRecommendations.toLocaleString(),
+          icon: (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-5 h-5">
+              <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"/>
+            </svg>
+          ),
+          color: 'amber',
+          sub: 'Awaiting human decision',
+        }]
+      : []),
   ]
 
   const colorMap: Record<string, { bg: string; border: string; text: string; icon: string }> = {
@@ -124,9 +146,11 @@ export default async function DashboardPage() {
               <h3 className="text-white font-semibold text-sm">Highest Student-to-Teacher Ratios</h3>
               <p className="text-slate-500 text-xs mt-0.5">Schools with the highest staffing pressure</p>
             </div>
+            {canSeeSchools && (
             <Link href="/schools" className="text-xs text-blue-400 hover:text-blue-300 transition-colors">
               View all schools →
             </Link>
+            )}
           </div>
           {schoolSnapshots.length === 0 ? (
             <p className="text-slate-600 text-sm">No school aggregate metrics available.</p>
@@ -191,6 +215,7 @@ export default async function DashboardPage() {
             </div>
           </div>
 
+          {canSeeGovernance && (
           <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-white font-semibold text-sm">Recent Governance</h3>
@@ -216,6 +241,7 @@ export default async function DashboardPage() {
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>

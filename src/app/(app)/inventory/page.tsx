@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { enforcePageCapability } from '@/lib/auth/permissions'
 import { getInventoryOverview } from '@/features/inventory/queries'
 import { RESOURCE_TYPE_LABELS } from '@/features/inventory/queries'
 import { Pagination } from '@/components/shared/pagination'
@@ -10,7 +11,7 @@ interface InventoryPageProps {
 }
 
 export default async function InventoryPage({ searchParams }: InventoryPageProps) {
-
+  await enforcePageCapability('inventory:view')
   const sp = await searchParams
   const page = parseInt(sp.page ?? '1')
 

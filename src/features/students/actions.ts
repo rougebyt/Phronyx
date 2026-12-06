@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { DATA_MODE } from '@/config/data-mode'
-import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 import { parseCsvObjects } from '@/lib/csv'
 
 const CreateStudentSchema = z.object({
@@ -52,12 +52,7 @@ export async function createStudentAction(
     }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('students:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -124,12 +119,7 @@ export async function updateStudentAction(
     return { error: parsed.error.issues[0]?.message ?? 'Invalid student update', success: false }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('students:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -250,13 +240,7 @@ export async function recordAcademicOutcomeAction(
     return { error: 'Enter a score or mark student as absent.', success: false }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-    'teacher',
-  ])
+  const auth = await requireAuthorizedCapability('academics:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -355,12 +339,7 @@ export async function bulkImportStudentsAction(
     validRows.push(parsedRow.data)
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('students:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false, imported_count: 0 }
   }

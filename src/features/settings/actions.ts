@@ -3,7 +3,14 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
+import {
+  computeCapabilityOverrides,
+  normalizeCapabilities,
+  resolveEffectiveCapabilities,
+  validateCreatorCapabilityDelegation,
+  type Capability,
+} from '@/lib/auth/capabilities'
 import type { HierarchyUnitNode } from '@/lib/hierarchy/tree'
 import {
   isUserWithinCallerSubtree,
@@ -21,13 +28,6 @@ const ALL_ROLES: [UserRole, ...UserRole[]] = [
   'teacher',
   'analyst',
   'auditor',
-]
-
-const ADMIN_DELEGATION_ROLES: UserRole[] = [
-  'super_admin',
-  'organization_admin',
-  'unit_admin',
-  'institution_admin',
 ]
 
 const CreateUserSchema = z.object({
@@ -61,6 +61,18 @@ const CreateUnitSchema = z.object({
   code: z.string().trim().optional(),
 })
 
+const UpdateOrgTemplateSchema = z.object({
+  organization_id: z.string().uuid('Select an organization'),
+  role: z.enum([
+    'organization_admin',
+    'unit_admin',
+    'institution_admin',
+    'teacher',
+    'analyst',
+    'auditor',
+  ]),
+})
+
 export type ManageUserState = {
   error: string | null
   success: boolean
@@ -69,6 +81,17 @@ export type ManageUserState = {
 function optionalUuid(value: FormDataEntryValue | null): string | null {
   const raw = typeof value === 'string' ? value.trim() : ''
   return raw || null
+}
+
+function parseCapabilitiesJson(raw: FormDataEntryValue | null): Capability[] | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return null
+    return normalizeCapabilities(parsed.map(String))
+  } catch {
+    return null
+  }
 }
 
 async function loadHierarchyContext(supabaseAdmin: ReturnType<typeof createAdminClient>) {
@@ -87,6 +110,23 @@ async function loadHierarchyContext(supabaseAdmin: ReturnType<typeof createAdmin
     units: (unitsRes.data ?? []) as HierarchyUnitNode[],
     schools: (schoolsRes.data ?? []) as SchoolScopeNode[],
   }
+}
+
+async function loadOrgRoleTemplate(
+  supabaseAdmin: ReturnType<typeof createAdminClient>,
+  organizationId: string | null,
+  role: UserRole
+): Promise<string[] | null> {
+  if (!organizationId || role === 'super_admin') return null
+  const { data, error } = await supabaseAdmin
+    .from('organization_role_templates')
+    .select('capabilities')
+    .eq('organization_id', organizationId)
+    .eq('role', role)
+    .maybeSingle()
+
+  if (error || !data || !Array.isArray(data.capabilities)) return null
+  return data.capabilities as string[]
 }
 
 function toScopeActor(userId: string, profile: {
@@ -108,7 +148,7 @@ export async function createManagedUserAction(
   _prev: ManageUserState,
   formData: FormData
 ): Promise<ManageUserState> {
-  const auth = await getCurrentAuthorizedContext(ADMIN_DELEGATION_ROLES)
+  const auth = await requireAuthorizedCapability('users:manage')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -152,6 +192,38 @@ export async function createManagedUserAction(
     return { error: validation.reason, success: false }
   }
 
+  const orgTemplate = await loadOrgRoleTemplate(
+    supabaseAdmin,
+    validation.normalized.organization_id,
+    validation.normalized.role
+  )
+
+  const desiredCaps = parseCapabilitiesJson(formData.get('capabilities_json'))
+  const { grants, revokes } = desiredCaps
+    ? computeCapabilityOverrides({
+        role: validation.normalized.role,
+        desiredCapabilities: desiredCaps,
+        orgTemplateCapabilities: orgTemplate,
+      })
+    : { grants: [], revokes: [] }
+
+  const effectiveTargetCaps = resolveEffectiveCapabilities({
+    role: validation.normalized.role,
+    orgTemplateCapabilities: orgTemplate,
+    grants,
+    revokes,
+  })
+
+  const delegationCheck = validateCreatorCapabilityDelegation({
+    creatorRole: auth.profile.role,
+    creatorCapabilities: auth.capabilities,
+    targetRole: validation.normalized.role,
+    targetEffectiveCapabilities: effectiveTargetCaps,
+  })
+  if (!delegationCheck.ok) {
+    return { error: delegationCheck.reason, success: false }
+  }
+
   const { data: createdAuth, error: authError } = await supabaseAdmin.auth.admin.createUser({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -170,6 +242,8 @@ export async function createManagedUserAction(
     organization_id: validation.normalized.organization_id,
     unit_id: validation.normalized.unit_id,
     school_id: validation.normalized.school_id,
+    capability_grants: grants,
+    capability_revokes: revokes,
     is_active: true,
     must_change_credentials: true,
   })
@@ -179,6 +253,7 @@ export async function createManagedUserAction(
     return { error: `Failed to create profile: ${profileError.message}`, success: false }
   }
 
+  revalidatePath('/access')
   revalidatePath('/settings')
   return { error: null, success: true }
 }
@@ -187,7 +262,7 @@ export async function updateManagedUserAction(
   _prev: ManageUserState,
   formData: FormData
 ): Promise<ManageUserState> {
-  const auth = await getCurrentAuthorizedContext(ADMIN_DELEGATION_ROLES)
+  const auth = await requireAuthorizedCapability('users:manage')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -212,7 +287,7 @@ export async function updateManagedUserAction(
 
   const { data: target } = await supabaseAdmin
     .from('user_profiles')
-    .select('id, role, organization_id, unit_id, school_id')
+    .select('id, role, organization_id, unit_id, school_id, capability_grants, capability_revokes')
     .eq('id', parsed.data.user_id)
     .maybeSingle()
 
@@ -240,6 +315,41 @@ export async function updateManagedUserAction(
     return { error: validation.reason, success: false }
   }
 
+  const orgTemplate = await loadOrgRoleTemplate(
+    supabaseAdmin,
+    validation.normalized.organization_id,
+    validation.normalized.role
+  )
+
+  const desiredCaps = parseCapabilitiesJson(formData.get('capabilities_json'))
+  const existingGrants = (target.capability_grants as string[] | undefined) ?? []
+  const existingRevokes = (target.capability_revokes as string[] | undefined) ?? []
+
+  const { grants, revokes } = desiredCaps
+    ? computeCapabilityOverrides({
+        role: validation.normalized.role,
+        desiredCapabilities: desiredCaps,
+        orgTemplateCapabilities: orgTemplate,
+      })
+    : { grants: existingGrants, revokes: existingRevokes }
+
+  const effectiveTargetCaps = resolveEffectiveCapabilities({
+    role: validation.normalized.role,
+    orgTemplateCapabilities: orgTemplate,
+    grants,
+    revokes,
+  })
+
+  const delegationCheck = validateCreatorCapabilityDelegation({
+    creatorRole: auth.profile.role,
+    creatorCapabilities: auth.capabilities,
+    targetRole: validation.normalized.role,
+    targetEffectiveCapabilities: effectiveTargetCaps,
+  })
+  if (!delegationCheck.ok) {
+    return { error: delegationCheck.reason, success: false }
+  }
+
   const { error } = await supabaseAdmin
     .from('user_profiles')
     .update({
@@ -247,6 +357,8 @@ export async function updateManagedUserAction(
       organization_id: validation.normalized.organization_id,
       unit_id: validation.normalized.unit_id,
       school_id: validation.normalized.school_id,
+      capability_grants: grants,
+      capability_revokes: revokes,
       updated_at: new Date().toISOString(),
     })
     .eq('id', parsed.data.user_id)
@@ -255,6 +367,7 @@ export async function updateManagedUserAction(
     return { error: `Failed to update user: ${error.message}`, success: false }
   }
 
+  revalidatePath('/access')
   revalidatePath('/settings')
   return { error: null, success: true }
 }
@@ -263,7 +376,7 @@ export async function resetManagedUserPasswordAction(
   _prev: ManageUserState,
   formData: FormData
 ): Promise<ManageUserState> {
-  const auth = await getCurrentAuthorizedContext(ADMIN_DELEGATION_ROLES)
+  const auth = await requireAuthorizedCapability('users:manage')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -310,12 +423,12 @@ export async function resetManagedUserPasswordAction(
     .update({ must_change_credentials: true, updated_at: new Date().toISOString() })
     .eq('id', parsed.data.user_id)
 
-  revalidatePath('/settings')
+  revalidatePath('/access')
   return { error: null, success: true }
 }
 
 export async function toggleUserActiveAction(targetUserId: string, nextActive: boolean): Promise<void> {
-  const auth = await getCurrentAuthorizedContext(ADMIN_DELEGATION_ROLES)
+  const auth = await requireAuthorizedCapability('users:manage')
   if (auth.error !== null) return
   if (targetUserId === auth.userId) return
 
@@ -346,14 +459,14 @@ export async function toggleUserActiveAction(targetUserId: string, nextActive: b
     .update({ is_active: nextActive, updated_at: new Date().toISOString() })
     .eq('id', targetUserId)
 
-  revalidatePath('/settings')
+  revalidatePath('/access')
 }
 
 export async function createOrganizationalUnitAction(
   _prev: ManageUserState,
   formData: FormData
 ): Promise<ManageUserState> {
-  const auth = await getCurrentAuthorizedContext(['super_admin', 'organization_admin'])
+  const auth = await requireAuthorizedCapability('hierarchy:manage')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -370,7 +483,7 @@ export async function createOrganizationalUnitAction(
     return { error: parsed.error.issues[0]?.message ?? 'Invalid organizational unit details', success: false }
   }
 
-  if (auth.profile.role === 'organization_admin' && auth.profile.organization_id !== parsed.data.organization_id) {
+  if (auth.profile.role !== 'super_admin' && auth.profile.organization_id !== parsed.data.organization_id) {
     return { error: 'You can only add units inside your own organization.', success: false }
   }
 
@@ -387,8 +500,62 @@ export async function createOrganizationalUnitAction(
     return { error: `Failed to create organizational unit: ${error.message}`, success: false }
   }
 
-  revalidatePath('/settings')
+  revalidatePath('/access')
   revalidatePath('/schools')
   revalidatePath('/analytics')
+  return { error: null, success: true }
+}
+
+export async function updateOrgRoleTemplateAction(
+  _prev: ManageUserState,
+  formData: FormData
+): Promise<ManageUserState> {
+  const auth = await requireAuthorizedCapability('hierarchy:manage')
+  if (auth.error !== null) {
+    return { error: auth.error, success: false }
+  }
+
+  const parsed = UpdateOrgTemplateSchema.safeParse({
+    organization_id: formData.get('organization_id'),
+    role: formData.get('role'),
+  })
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'Invalid policy template input', success: false }
+  }
+
+  if (auth.profile.role !== 'super_admin' && auth.profile.organization_id !== parsed.data.organization_id) {
+    return { error: 'You can only update role templates inside your own organization.', success: false }
+  }
+
+  const desiredCaps = parseCapabilitiesJson(formData.get('capabilities_json')) ?? []
+  const delegationCheck = validateCreatorCapabilityDelegation({
+    creatorRole: auth.profile.role,
+    creatorCapabilities: auth.capabilities,
+    targetRole: parsed.data.role,
+    targetEffectiveCapabilities: desiredCaps,
+  })
+  if (!delegationCheck.ok) {
+    return { error: delegationCheck.reason, success: false }
+  }
+
+  const { error } = await auth.supabase
+    .from('organization_role_templates')
+    .upsert(
+      {
+        organization_id: parsed.data.organization_id,
+        role: parsed.data.role,
+        capabilities: desiredCaps,
+        updated_by: auth.userId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'organization_id,role' }
+    )
+
+  if (error) {
+    return { error: `Failed to save role policy template: ${error.message}`, success: false }
+  }
+
+  revalidatePath('/access')
+  revalidatePath('/', 'layout')
   return { error: null, success: true }
 }

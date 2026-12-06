@@ -1,3 +1,4 @@
+import { enforcePageCapability } from '@/lib/auth/permissions'
 import { getModelHealth, getBiasSnapshot, getDriftLogs, getModelMetrics } from '@/features/monitoring/queries'
 
 const MODEL_LABELS: Record<string, string> = {
@@ -32,6 +33,7 @@ function MetricBar({ value, max = 1, color = 'blue' }: { value: number; max?: nu
 }
 
 export default async function MonitoringPage() {
+  await enforcePageCapability('monitoring:view')
   const [models, bias, driftLogs, modelMetrics] = await Promise.all([
     getModelHealth(),
     getBiasSnapshot(),

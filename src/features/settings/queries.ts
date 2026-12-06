@@ -8,7 +8,12 @@ import {
   type HierarchyUnitNode,
   type UnitOptionWithPath,
 } from '@/lib/hierarchy/tree'
-import { canAccessUserManagement, isUserWithinCallerSubtree, type ScopeActor } from './delegation'
+import {
+  hasCapability,
+  resolveEffectiveCapabilities,
+  type Capability,
+} from '@/lib/auth/capabilities'
+import { isUserWithinCallerSubtree, type ScopeActor } from './delegation'
 import type { UserProfile, UserRole } from '@/types'
 
 export interface ManagedUserRow extends UserProfile {
@@ -17,6 +22,14 @@ export interface ManagedUserRow extends UserProfile {
   unit_name: string | null
   unit_path: string | null
   school_name: string | null
+  effective_capabilities: Capability[]
+  has_custom_overrides: boolean
+}
+
+export interface OrgRoleTemplateRow {
+  organization_id: string
+  role: UserRole
+  capabilities: Capability[]
 }
 
 export interface HierarchyOverviewData {
@@ -56,36 +69,51 @@ export async function getOwnScopeLabels(profile: {
   }
 }
 
-export async function getSettingsAdminData(caller: ScopeActor) {
+export async function getSettingsAdminData(
+  caller: ScopeActor,
+  callerCapabilities: readonly Capability[] = []
+) {
   const supabaseAdmin = createAdminClient()
 
-  const [orgsRes, levelsRes, unitsRes, schoolsRes] = await Promise.all([
+  const [orgsRes, levelsRes, unitsRes, schoolsRes, templatesRes] = await Promise.all([
     supabaseAdmin.from('organizations').select('id, name, code').eq('is_active', true).order('name'),
     supabaseAdmin.from('organizational_levels').select('id, organization_id, name, label, sort_order').eq('is_active', true).order('sort_order'),
     supabaseAdmin.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code, is_active').eq('is_active', true),
     supabaseAdmin.from('schools').select('id, name, unit_id').eq('operational_status', 'active').order('name'),
+    supabaseAdmin.from('organization_role_templates').select('organization_id, role, capabilities'),
   ])
 
   const orgs = (orgsRes.data ?? []) as Array<{ id: string; name: string; code: string | null }>
   const levels = (levelsRes.data ?? []) as HierarchyLevelNode[]
   const units = (unitsRes.data ?? []) as HierarchyUnitNode[]
   const schools = (schoolsRes.data ?? []) as Array<{ id: string; name: string; unit_id: string }>
+  const rawTemplates = templatesRes.error
+    ? []
+    : ((templatesRes.data ?? []) as Array<{
+        organization_id: string
+        role: UserRole
+        capabilities: string[]
+      }>)
 
   const unitById = new Map(units.map((u) => [u.id, u]))
   const orgMap = new Map(orgs.map((o) => [o.id, o.name]))
   const schoolMap = new Map(schools.map((s) => [s.id, s.name]))
+  const templateMap = new Map<string, string[]>(
+    rawTemplates.map((t) => [`${t.organization_id}:${t.role}`, t.capabilities ?? []])
+  )
 
   const orgFilter = caller.role === 'super_admin' ? null : caller.organization_id
-  const unitFilter = caller.role === 'super_admin' || caller.role === 'organization_admin' ? null : caller.unit_id
+  const unitFilter =
+    caller.role === 'super_admin' || caller.role === 'organization_admin'
+      ? null
+      : caller.unit_id
 
-  // Units visible in hierarchy explorer (includes caller root)
   const hierarchyUnits = buildScopedUnitOptions(units, levels, {
     organizationId: orgFilter,
     rootUnitId: unitFilter,
     includeRoot: true,
   })
 
-  // Unit options strictly assignable when creating/editing subordinate users
   const assignableUnits =
     caller.role === 'unit_admin' && caller.unit_id
       ? buildScopedUnitOptions(units, levels, {
@@ -109,9 +137,21 @@ export async function getSettingsAdminData(caller: ScopeActor) {
 
   const scopedOrgs = orgFilter ? orgs.filter((o) => o.id === orgFilter) : orgs
   const scopedLevels = orgFilter ? levels.filter((l) => l.organization_id === orgFilter) : levels
+  const scopedOrgIds = new Set(scopedOrgs.map((o) => o.id))
+
+  const orgRoleTemplates: OrgRoleTemplateRow[] = rawTemplates
+    .filter((t) => scopedOrgIds.has(t.organization_id))
+    .map((t) => ({
+      organization_id: t.organization_id,
+      role: t.role,
+      capabilities: resolveEffectiveCapabilities({
+        role: t.role,
+        orgTemplateCapabilities: t.capabilities,
+      }),
+    }))
 
   let managedUsers: ManagedUserRow[] = []
-  if (canAccessUserManagement(caller.role)) {
+  if (hasCapability(callerCapabilities, 'users:manage')) {
     const [profilesRes, authUsersRes] = await Promise.all([
       supabaseAdmin.from('user_profiles').select('*').order('created_at', { ascending: false }),
       supabaseAdmin.auth.admin.listUsers({ perPage: 500 }),
@@ -133,14 +173,28 @@ export async function getSettingsAdminData(caller: ScopeActor) {
           schools
         )
       )
-      .map((p) => ({
-        ...p,
-        email: emailMap.get(p.id) ?? null,
-        organization_name: p.organization_id ? (orgMap.get(p.organization_id) ?? null) : null,
-        unit_name: p.unit_id ? (unitById.get(p.unit_id)?.name ?? null) : null,
-        unit_path: p.unit_id ? (buildUnitPath(p.unit_id, unitById).path || null) : null,
-        school_name: p.school_id ? (schoolMap.get(p.school_id) ?? null) : null,
-      }))
+      .map((p) => {
+        const orgTmpl = p.organization_id
+          ? templateMap.get(`${p.organization_id}:${p.role}`) ?? null
+          : null
+        const grants = p.capability_grants ?? []
+        const revokes = p.capability_revokes ?? []
+        return {
+          ...p,
+          email: emailMap.get(p.id) ?? null,
+          organization_name: p.organization_id ? (orgMap.get(p.organization_id) ?? null) : null,
+          unit_name: p.unit_id ? (unitById.get(p.unit_id)?.name ?? null) : null,
+          unit_path: p.unit_id ? (buildUnitPath(p.unit_id, unitById).path || null) : null,
+          school_name: p.school_id ? (schoolMap.get(p.school_id) ?? null) : null,
+          effective_capabilities: resolveEffectiveCapabilities({
+            role: p.role,
+            orgTemplateCapabilities: orgTmpl,
+            grants,
+            revokes,
+          }),
+          has_custom_overrides: grants.length > 0 || revokes.length > 0,
+        }
+      })
   }
 
   return {
@@ -150,6 +204,7 @@ export async function getSettingsAdminData(caller: ScopeActor) {
       levels: scopedLevels,
       units: assignableUnits,
       hierarchyUnits,
+      orgRoleTemplates,
       schools: scopedSchools.map((s) => ({
         id: s.id,
         name: s.name,

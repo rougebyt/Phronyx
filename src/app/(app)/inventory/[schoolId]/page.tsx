@@ -8,7 +8,8 @@ import {
   EVENT_TYPE_VARIANTS,
 } from '@/features/inventory/queries'
 import { AddResourceEventModal } from '@/features/inventory/add-resource-event-modal'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { Badge } from '@/components/shared/badge'
 
 interface SchoolInventoryPageProps {
@@ -16,20 +17,14 @@ interface SchoolInventoryPageProps {
 }
 
 export default async function SchoolInventoryPage({ params }: SchoolInventoryPageProps) {
+  const { capabilities } = await enforcePageCapability('inventory:view')
   const { schoolId } = await params
 
-  const [result, role] = await Promise.all([
-    getSchoolInventory(schoolId).catch(() => null),
-    getCurrentUserRole(),
-  ])
+  const result = await getSchoolInventory(schoolId).catch(() => null)
   if (!result) notFound()
 
   const { school, stocks, events } = result
-  const canEdit =
-    role === 'super_admin' ||
-    role === 'organization_admin' ||
-    role === 'unit_admin' ||
-    role === 'institution_admin'
+  const canEdit = hasCapability(capabilities, 'inventory:write')
   const today = new Date().toISOString().split('T')[0]!
 
   return (

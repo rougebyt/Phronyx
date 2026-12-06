@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useSyncExternalStore } from 'react'
 
 export interface OfflineQueueItem {
   payload: Record<string, unknown>[]
@@ -35,14 +35,38 @@ async function openDB(): Promise<IDBDatabase> {
   })
 }
 
+function subscribeOnline(callback: () => void) {
+  window.addEventListener('online', callback)
+  window.addEventListener('offline', callback)
+  return () => {
+    window.removeEventListener('online', callback)
+    window.removeEventListener('offline', callback)
+  }
+}
+
+const getOnlineSnapshot = () => navigator.onLine
+const getOnlineServerSnapshot = () => true
+
+function subscribeInstalled() {
+  return () => {}
+}
+
+const getInstalledSnapshot = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true
+
+const getInstalledServerSnapshot = () => false
+
 export function usePWA(): PWAState {
-  const [isInstalled] = useState(() =>
-    typeof window !== 'undefined' &&
-    (window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true)
+  const isInstalled = useSyncExternalStore(
+    subscribeInstalled,
+    getInstalledSnapshot,
+    getInstalledServerSnapshot
   )
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    getOnlineSnapshot,
+    getOnlineServerSnapshot
   )
   const [queueCount, setQueueCount] = useState(0)
   const [isSyncing, setIsSyncing] = useState(false)
@@ -61,7 +85,6 @@ export function usePWA(): PWAState {
   useEffect(() => {
 
     const handleOnline = () => {
-      setIsOnline(true)
       // Trigger background sync when coming back online
       if ('serviceWorker' in navigator && 'SyncManager' in window) {
         navigator.serviceWorker.ready.then((registration) => {
@@ -72,17 +95,14 @@ export function usePWA(): PWAState {
         })
       }
     }
-    const handleOffline = () => setIsOnline(false)
 
     window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
 
     // Get initial queue count
     refreshQueueCount()
 
     return () => {
       window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
     }
   }, [refreshQueueCount])
 

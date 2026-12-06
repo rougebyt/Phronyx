@@ -3,7 +3,8 @@ import { getStudents } from '@/features/students/queries'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { AddStudentModal } from '@/features/students/add-student-modal'
 import { BulkImportStudentsModal } from '@/features/students/bulk-import-modal'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { Badge } from '@/components/shared/badge'
 import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
 import { SchoolCombobox } from '@/components/shared/school-combobox'
@@ -40,11 +41,11 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 export default async function StudentsPage({ searchParams }: StudentsPageProps) {
-
+  const { capabilities } = await enforcePageCapability('students:view')
   const sp = await searchParams
   const page = parseInt(sp.page ?? '1')
 
-  const [{ data: students, count }, schools, role] = await Promise.all([
+  const [{ data: students, count }, schools] = await Promise.all([
     getStudents({
       page,
       page_size: 25,
@@ -55,14 +56,9 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
       school_id: sp.school_id,
     }),
     getSchoolsForAttendance().catch(() => []),
-    getCurrentUserRole(),
   ])
 
-  const canCreate =
-    role === 'super_admin' ||
-    role === 'organization_admin' ||
-    role === 'unit_admin' ||
-    role === 'institution_admin'
+  const canCreate = hasCapability(capabilities, 'students:write')
   const today = new Date().toISOString().split('T')[0]!
 
   return (

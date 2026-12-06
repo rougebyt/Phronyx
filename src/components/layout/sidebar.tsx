@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useUserProfile } from '@/hooks/use-user-profile'
+import { useCapabilities } from '@/components/auth/capabilities-context'
 import { getVisibleNavItems, ROLE_LABELS } from '@/config/navigation'
 import { IS_DEMO_MODE } from '@/config/data-mode'
 import { signOutAction } from '@/features/auth/actions'
@@ -37,6 +37,7 @@ const icons: Record<string, React.ReactNode> = {
   'shield-check':  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>,
   activity:        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
   settings:        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93l-1.41 1.41M4.93 4.93l1.41 1.41M19.07 19.07l-1.41-1.41M4.93 19.07l1.41-1.41M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>,
+  'user-shield':   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8l3 1v3c0 2.2-1.3 4.1-3 5-1.7-.9-3-2.8-3-5V9l3-1z"/></svg>,
   logout:          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="w-4 h-4"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>,
 }
 
@@ -48,8 +49,8 @@ export function Sidebar({
   onClose?: () => void
 }) {
   const pathname = usePathname()
-  const { data: profile } = useUserProfile()
-  const navItems = getVisibleNavItems(profile?.role)
+  const { role, fullName, capabilities } = useCapabilities()
+  const navItems = getVisibleNavItems(role, capabilities)
 
   function isActive(href: string): boolean {
     if (href === '/dashboard') return pathname === '/' || pathname === '/dashboard'
@@ -130,17 +131,17 @@ export function Sidebar({
         </nav>
 
         <div className="border-t border-white/5 p-4">
-          {profile ? (
+          {role ? (
             <div className="space-y-3">
               <div className="flex items-center gap-3 px-1">
                 <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0">
                   <span className="text-blue-400 text-xs font-semibold">
-                    {profile.full_name?.charAt(0)?.toUpperCase() ?? '?'}
+                    {fullName?.charAt(0)?.toUpperCase() ?? '?'}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-white text-xs font-medium truncate">{profile.full_name}</p>
-                  <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[profile.role]}</p>
+                  <p className="text-white text-xs font-medium truncate">{fullName}</p>
+                  <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[role]}</p>
                 </div>
               </div>
               <form action={signOutAction}>

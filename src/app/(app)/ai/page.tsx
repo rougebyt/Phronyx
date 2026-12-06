@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { getAiInsightsSummary, getRecommendationsByModel } from '@/features/ai-core/queries'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { ScoreRing } from '@/features/ai-core/confidence-badge'
@@ -41,6 +43,7 @@ const STATUS_BADGE: Record<string, string> = {
 }
 
 export default async function AiInsightsPage({ searchParams }: AiPageProps) {
+  const { capabilities } = await enforcePageCapability('ai:view')
   const sp = await searchParams
   const activeTab = sp.tab ?? 'dropout'
   const page = Math.max(1, parseInt(sp.page ?? '1') || 1)
@@ -87,6 +90,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
           </h2>
           <p className="text-slate-500 text-sm mt-1">Decision support insights - all advisory, human-governed</p>
         </div>
+        {hasCapability(capabilities, 'governance:view') && (
         <Link
           href="/governance"
           className="flex items-center gap-2 bg-blue-600/10 border border-blue-500/20 hover:bg-blue-600/20 text-blue-400 text-sm font-medium px-4 py-2.5 rounded-xl transition-all"
@@ -96,6 +100,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
           </svg>
           Review Queue ({summary.total_pending.toLocaleString()})
         </Link>
+        )}
       </div>
 
       {/* Disclaimer */}

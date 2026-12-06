@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { enforcePageCapability } from '@/lib/auth/permissions'
 import {
   getGovernanceSummary,
   getPendingRecommendations,
@@ -45,6 +46,7 @@ const VALID_SORTS: GovernanceSort[] = ['urgency', 'score_desc', 'score_asc', 'ne
 const VALID_DECISIONS = ['approved', 'overridden', 'dismissed'] as const
 
 export default async function GovernancePage({ searchParams }: GovernancePageProps) {
+  await enforcePageCapability('governance:view')
   const sp = await searchParams
   const tab = sp.tab === 'audit' ? 'audit' : 'pending'
   const page = Math.max(1, parseInt(sp.page ?? '1') || 1)

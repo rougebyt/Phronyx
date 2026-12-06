@@ -143,7 +143,7 @@ export function GlobalSearch() {
         category: 'Hierarchy Unit' as const,
         title: u.name,
         subtitle: [u.level_label, u.code ? `Code ${u.code}` : null].filter(Boolean).join(' · '),
-        href: '/settings',
+        href: '/access?tab=hierarchy',
       })),
     ]
   }, [query, results])

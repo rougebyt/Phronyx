@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { DATA_MODE } from '@/config/data-mode'
-import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 
 const CreateTeacherSchema = z.object({
   full_name: z.string().trim().min(2, 'Full name is required'),
@@ -57,12 +57,7 @@ export async function createTeacherAction(
     }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('teachers:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -122,12 +117,7 @@ export async function updateTeacherAction(
     return { error: parsed.error.issues[0]?.message ?? 'Invalid teacher update', success: false }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('teachers:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }

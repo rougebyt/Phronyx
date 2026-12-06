@@ -31,19 +31,6 @@ export interface SchoolSnapshotRow {
   attendance_rate: number | null
 }
 
-async function fetchPaged<T>(
-  queryFactory: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-  pageSize = 1000
-): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await queryFactory(from, from + pageSize - 1)
-    if (error) throw new Error(error.message)
-    rows.push(...(data ?? []))
-    if (!data || data.length < pageSize) return rows
-  }
-}
-
 export async function getDashboardOverviewData() {
   const supabase = await createClient()
 
@@ -60,6 +47,7 @@ export async function getDashboardOverviewData() {
     qualityRes,
     dropoutModelRes,
     decisionsRes,
+    trendRpcRes,
   ] = await Promise.all([
     supabase
       .from('schools')
@@ -107,60 +95,103 @@ export async function getDashboardOverviewData() {
       .eq('ai_recommendations.data_mode', DATA_MODE)
       .order('decided_at', { ascending: false })
       .limit(5),
+    supabase.rpc('get_dashboard_attendance_trend', {
+      p_data_mode: DATA_MODE,
+      p_since_date: sinceIso,
+    }),
   ])
 
-  const attendanceRows = await fetchPaged<{ event_date: string; status: string }>((from, to) =>
-    supabase
+  const schools = schoolsRes.data ?? []
+  const visibleSchoolIds = schools.map((s) => s.id)
+
+  // Prefer server-side aggregated trend; gracefully fall back to bounded explicit school_id query
+  let attendanceTrend: AttendanceTrendPoint[] = []
+  if (!trendRpcRes.error && Array.isArray(trendRpcRes.data)) {
+    attendanceTrend = trendRpcRes.data.map((row: { event_date: string; present_count: number; total_count: number }) => {
+      const total = Number(row.total_count ?? 0)
+      const present = Number(row.present_count ?? 0)
+      const dateStr = String(row.event_date)
+      return {
+        date: dateStr,
+        label: new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        rate: total > 0 ? Math.round((present / total) * 1000) / 10 : 0,
+        present,
+        total,
+      }
+    })
+  } else if (visibleSchoolIds.length > 0) {
+    const fallbackSince = new Date()
+    fallbackSince.setDate(fallbackSince.getDate() - 14)
+    const fallbackSinceIso = fallbackSince.toISOString().split('T')[0]!
+
+    let attQuery = supabase
       .from('attendance_events')
       .select('event_date, status')
       .eq('data_mode', DATA_MODE)
-      .gte('event_date', sinceIso)
+      .gte('event_date', fallbackSinceIso)
       .order('event_date', { ascending: true })
-      .range(from, to)
-  )
+      .limit(5000)
 
-  const dropoutScores = dropoutModelRes.data?.id
-    ? await fetchPaged<{ score: number }>((from, to) =>
-        supabase
-          .from('ai_recommendations')
-          .select('score')
-          .eq('model_id', dropoutModelRes.data!.id)
-          .eq('data_mode', DATA_MODE)
-          .eq('status', 'pending_review')
-          .range(from, to)
-      )
-    : []
-
-  // Attendance trend grouped by date
-  const attByDate = new Map<string, { present: number; total: number }>()
-  for (const row of attendanceRows) {
-    if (row.status === 'excused') continue
-    const entry = attByDate.get(row.event_date) ?? { present: 0, total: 0 }
-    entry.total += 1
-    if (row.status === 'present' || row.status === 'late') {
-      entry.present += 1
+    if (visibleSchoolIds.length <= 100) {
+      attQuery = attQuery.in('school_id', visibleSchoolIds)
     }
-    attByDate.set(row.event_date, entry)
+
+    const { data: fallbackRows } = await attQuery
+    const attByDate = new Map<string, { present: number; total: number }>()
+    for (const row of fallbackRows ?? []) {
+      if (row.status === 'excused') continue
+      const entry = attByDate.get(row.event_date) ?? { present: 0, total: 0 }
+      entry.total += 1
+      if (row.status === 'present' || row.status === 'late') {
+        entry.present += 1
+      }
+      attByDate.set(row.event_date, entry)
+    }
+
+    attendanceTrend = [...attByDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([dateStr, counts]) => ({
+        date: dateStr,
+        label: new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        rate: counts.total > 0 ? Math.round((counts.present / counts.total) * 1000) / 10 : 0,
+        present: counts.present,
+        total: counts.total,
+      }))
   }
 
-  const attendanceTrend: AttendanceTrendPoint[] = [...attByDate.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([dateStr, counts]) => ({
-      date: dateStr,
-      label: new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
-      rate: counts.total > 0 ? Math.round((counts.present / counts.total) * 1000) / 10 : 0,
-      present: counts.present,
-      total: counts.total,
-    }))
-
-  // Dropout risk distribution
+  // Dropout risk distribution via fast head-count queries (avoids streaming full table)
   let low = 0
   let medium = 0
   let high = 0
-  for (const r of dropoutScores) {
-    if (r.score >= 70) high++
-    else if (r.score >= 45) medium++
-    else low++
+  const dropoutModelId = dropoutModelRes.data?.id
+  if (dropoutModelId && visibleSchoolIds.length > 0) {
+    const [lowRes, medRes, highRes] = await Promise.all([
+      supabase
+        .from('ai_recommendations')
+        .select('id', { count: 'exact', head: true })
+        .eq('model_id', dropoutModelId)
+        .eq('data_mode', DATA_MODE)
+        .eq('status', 'pending_review')
+        .lt('score', 45),
+      supabase
+        .from('ai_recommendations')
+        .select('id', { count: 'exact', head: true })
+        .eq('model_id', dropoutModelId)
+        .eq('data_mode', DATA_MODE)
+        .eq('status', 'pending_review')
+        .gte('score', 45)
+        .lt('score', 70),
+      supabase
+        .from('ai_recommendations')
+        .select('id', { count: 'exact', head: true })
+        .eq('model_id', dropoutModelId)
+        .eq('data_mode', DATA_MODE)
+        .eq('status', 'pending_review')
+        .gte('score', 70),
+    ])
+    low = lowRes.count ?? 0
+    medium = medRes.count ?? 0
+    high = highRes.count ?? 0
   }
 
   const riskDistribution: RiskBucketPoint[] = [
@@ -170,7 +201,6 @@ export async function getDashboardOverviewData() {
   ]
 
   // School facility coverage
-  const schools = schoolsRes.data ?? []
   const totalSchools = schools.length
   const facilities: FacilityMetric[] = [
     {
@@ -195,6 +225,7 @@ export async function getDashboardOverviewData() {
 
   const schoolNameMap = new Map(schools.map((s) => [s.id, s.name]))
   const schoolSnapshots: SchoolSnapshotRow[] = (aggRes.data ?? [])
+    .filter((row) => schoolNameMap.has(String(row.school_id)))
     .map((row) => ({
       school_id: String(row.school_id),
       school_name: schoolNameMap.get(String(row.school_id)) ?? 'School',

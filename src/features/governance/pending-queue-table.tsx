@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useCapabilities } from '@/components/auth/capabilities-context'
 import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 import {
   submitBatchDecisionAction,
@@ -24,6 +25,8 @@ const INITIAL_BATCH_STATE: BatchDecisionState = {
 
 export function PendingQueueTable({ rows }: PendingQueueTableProps) {
   const router = useRouter()
+  const { has } = useCapabilities()
+  const canDecide = has('governance:decide')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [batchDecision, setBatchDecision] = useState<BatchDecisionChoice>('dismissed')
   const [drawerId, setDrawerId] = useState<string | null>(null)
@@ -71,7 +74,8 @@ export function PendingQueueTable({ rows }: PendingQueueTableProps) {
 
   return (
     <div className="space-y-4">
-      {/* Batch triage control bar */}
+      {/* Batch triage control bar (hidden for read-only audit access) */}
+      {canDecide && (
       <form
         action={batchFormAction}
         className="rounded-2xl border border-white/5 bg-[#0d1117] px-5 py-4 space-y-3"
@@ -142,12 +146,14 @@ export function PendingQueueTable({ rows }: PendingQueueTableProps) {
           </p>
         )}
       </form>
+      )}
 
       {/* Queue table */}
       <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-x-auto">
         <table className="w-full min-w-[720px]">
           <thead>
             <tr className="border-b border-white/5">
+              {canDecide && (
               <th className="pl-5 pr-2 py-3.5 w-10 text-left">
                 <input
                   type="checkbox"
@@ -158,6 +164,7 @@ export function PendingQueueTable({ rows }: PendingQueueTableProps) {
                   className="rounded border-white/20 bg-white/5 accent-blue-500 disabled:opacity-30"
                 />
               </th>
+              )}
               {['Insight Type', 'Entity', 'Score', 'Confidence', 'Generated', ''].map((h) => (
                 <th
                   key={h}
@@ -176,6 +183,7 @@ export function PendingQueueTable({ rows }: PendingQueueTableProps) {
 
               return (
                 <tr key={reco.id} className="hover:bg-white/[0.02] transition-colors group">
+                  {canDecide && (
                   <td className="pl-5 pr-2 py-4">
                     <input
                       type="checkbox"
@@ -191,6 +199,7 @@ export function PendingQueueTable({ rows }: PendingQueueTableProps) {
                       className="rounded border-white/20 bg-white/5 accent-blue-500 disabled:opacity-25 disabled:cursor-not-allowed"
                     />
                   </td>
+                  )}
                   <td className="px-4 py-4">
                     <span className="text-slate-300 text-sm">{meta.shortLabel}</span>
                   </td>

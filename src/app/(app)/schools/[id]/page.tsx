@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import { getSchoolById, getSchoolStats } from '@/features/schools/queries'
 import { EditSchoolModal } from '@/features/schools/edit-school-modal'
 import { RecalculateQualityButton } from '@/features/schools/recalculate-quality-button'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { SchoolStatusBadge, SchoolTypeBadge, QualityBadge } from '@/components/shared/badge'
 
 interface SchoolDetailPageProps {
@@ -30,20 +31,17 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export default async function SchoolDetailPage({ params }: SchoolDetailPageProps) {
+  const { capabilities } = await enforcePageCapability('schools:view')
   const { id } = await params
 
-  const [school, stats, role] = await Promise.all([
+  const [school, stats] = await Promise.all([
     getSchoolById(id).catch(() => null),
     getSchoolStats(id).catch(() => null),
-    getCurrentUserRole(),
   ])
 
   if (!school) notFound()
-  const canEdit =
-    role === 'super_admin' ||
-    role === 'organization_admin' ||
-    role === 'unit_admin' ||
-    role === 'institution_admin'
+  const canEdit = hasCapability(capabilities, 'schools:edit')
+  const canRecalculate = hasCapability(capabilities, 'quality:recalculate')
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -80,7 +78,7 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
         </div>
 
         {/* Data quality badge */}
-        {(stats?.quality_score || canEdit) && (
+        {(stats?.quality_score || canRecalculate) && (
           <div className="rounded-xl border border-white/10 bg-[#0d1117] p-4 text-right">
             <p className="text-slate-500 text-xs mb-1">Data Quality</p>
             <QualityBadge score={stats?.quality_score?.composite_score ?? null} />
@@ -89,7 +87,7 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
                 Last scored {new Date(stats.quality_score.scored_at).toLocaleDateString()}
               </p>
             )}
-            {canEdit && <RecalculateQualityButton schoolId={school.id} />}
+            {canRecalculate && <RecalculateQualityButton schoolId={school.id} />}
           </div>
         )}
       </div>
@@ -98,10 +96,18 @@ export default async function SchoolDetailPage({ params }: SchoolDetailPageProps
       <div className="flex flex-wrap items-center gap-2">
         {canEdit && <EditSchoolModal school={school} />}
         {[
-          { href: `/attendance?school_id=${school.id}`, label: 'Record Attendance' },
-          { href: `/inventory/${school.id}`, label: 'Manage Inventory' },
-          { href: `/documents?school_id=${school.id}`, label: 'School Documents' },
-          { href: `/simulation?school_id=${school.id}`, label: 'Run Policy Simulation' },
+          ...(hasCapability(capabilities, 'attendance:record') || hasCapability(capabilities, 'attendance:view')
+            ? [{ href: `/attendance?school_id=${school.id}`, label: hasCapability(capabilities, 'attendance:record') ? 'Record Attendance' : 'View Attendance' }]
+            : []),
+          ...(hasCapability(capabilities, 'inventory:view')
+            ? [{ href: `/inventory/${school.id}`, label: hasCapability(capabilities, 'inventory:write') ? 'Manage Inventory' : 'View Inventory' }]
+            : []),
+          ...(hasCapability(capabilities, 'documents:view')
+            ? [{ href: `/documents?school_id=${school.id}`, label: 'School Documents' }]
+            : []),
+          ...(hasCapability(capabilities, 'simulation:run')
+            ? [{ href: `/simulation?school_id=${school.id}`, label: 'Run Policy Simulation' }]
+            : []),
         ].map((item) => (
           <Link
             key={item.href}

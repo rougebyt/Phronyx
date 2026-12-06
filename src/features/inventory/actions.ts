@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { DATA_MODE } from '@/config/data-mode'
-import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 
 const RecordResourceEventSchema = z.object({
   school_id: z.string().uuid('Invalid school ID'),
@@ -41,12 +41,7 @@ export async function recordResourceEventAction(
     }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('inventory:write')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { DATA_MODE } from '@/config/data-mode'
-import { getCurrentAuthorizedContext } from '@/lib/auth/permissions'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 
 const CreateSchoolSchema = z.object({
   name: z.string().trim().min(2, 'School name is required'),
@@ -56,7 +56,7 @@ export async function createSchoolAction(
     }
   }
 
-  const auth = await getCurrentAuthorizedContext(['super_admin', 'organization_admin', 'unit_admin'])
+  const auth = await requireAuthorizedCapability('schools:create')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -118,12 +118,7 @@ export async function updateSchoolAction(
     return { error: parsed.error.issues[0]?.message ?? 'Invalid school update', success: false }
   }
 
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('schools:edit')
   if (auth.error !== null) {
     return { error: auth.error, success: false }
   }
@@ -156,12 +151,7 @@ export async function updateSchoolAction(
 }
 
 export async function recalculateSchoolQualityAction(schoolId: string): Promise<void> {
-  const auth = await getCurrentAuthorizedContext([
-    'super_admin',
-    'organization_admin',
-    'unit_admin',
-    'institution_admin',
-  ])
+  const auth = await requireAuthorizedCapability('quality:recalculate')
   if (auth.error !== null) return
 
   const thirtyDaysAgo = new Date()

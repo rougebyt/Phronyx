@@ -1,8 +1,10 @@
+import { enforcePageCapability } from '@/lib/auth/permissions'
 import { DATA_MODE, DATA_MODE_LABEL } from '@/config/data-mode'
 import { getAnalyticsReportData } from '@/features/analytics/queries'
 import { AnalyticsCharts } from '@/features/analytics/analytics-charts'
 
 export default async function AnalyticsPage() {
+  await enforcePageCapability('analytics:view')
   const report = await getAnalyticsReportData()
 
   return (

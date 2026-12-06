@@ -110,7 +110,28 @@ def reset_demo(client) -> None:
 
     demo_organizations = client.table("organizations").select("id").like("code", "demo-%").execute().data
     for organization in demo_organizations:
-        client.table("organizations").delete().eq("id", organization["id"]).execute()
+        org_id = organization["id"]
+        org_units = (
+            client.table("organizational_units")
+            .select("id")
+            .eq("organization_id", org_id)
+            .execute()
+            .data
+        )
+        org_unit_ids = [row["id"] for row in org_units]
+
+        # Detach any user profiles referencing this demo org/units before deleting
+        client.table("user_profiles").update({"organization_id": None}).eq("organization_id", org_id).execute()
+        for index in range(0, len(org_unit_ids), 200):
+            client.table("user_profiles").update({"unit_id": None}).in_(
+                "unit_id", org_unit_ids[index:index + 200]
+            ).execute()
+
+        # Clear self-referencing parent links before cascading org delete
+        client.table("organizational_units").update({"parent_unit_id": None}).eq("organization_id", org_id).execute()
+        client.table("organizational_units").delete().eq("organization_id", org_id).execute()
+        client.table("organizational_levels").delete().eq("organization_id", org_id).execute()
+        client.table("organizations").delete().eq("id", org_id).execute()
 
 
 def recent_school_days(today: date, count: int = 12) -> list[str]:

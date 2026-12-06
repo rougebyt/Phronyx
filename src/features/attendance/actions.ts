@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 import { DATA_MODE } from '@/config/data-mode'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -48,11 +48,12 @@ export async function submitAttendanceAction(
     }
   }
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    return { error: 'Unauthorized', success: false, submitted_count: 0 }
+  const auth = await requireAuthorizedCapability('attendance:record')
+  if (auth.error !== null) {
+    return { error: auth.error, success: false, submitted_count: 0 }
   }
+  const supabase = auth.supabase
+  const user = { id: auth.userId }
 
   const { school_id, event_date, records } = parsed.data
 

@@ -36,6 +36,7 @@ interface DrawerRecommendationPayload {
     href: string | null
     subtitle: string | null
   }
+  canDecide?: boolean
   decisionLog: {
     decision: string
     justification: string
@@ -219,7 +220,15 @@ export function QuickReviewDrawer({
 
             {/* Decision form or existing record */}
             {data.status === 'pending_review' ? (
-              <DecisionForm recommendationId={data.id} />
+              data.canDecide ? (
+                <DecisionForm recommendationId={data.id} />
+              ) : (
+                <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5">
+                  <p className="text-slate-400 text-xs">
+                    Read-only audit access — your role does not include Governance decision approval/override rights.
+                  </p>
+                </div>
+              )
             ) : data.decisionLog ? (
               <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500">

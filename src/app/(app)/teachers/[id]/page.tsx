@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import { getTeacherById, getTeacherAssignmentHistory } from '@/features/teachers/queries'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { EditTeacherModal } from '@/features/teachers/edit-teacher-modal'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { Badge } from '@/components/shared/badge'
 
 interface TeacherDetailPageProps {
@@ -43,19 +44,16 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default async function TeacherDetailPage({ params }: TeacherDetailPageProps) {
   const { id } = await params
 
-  const [teacher, history, schools, role] = await Promise.all([
+  const { capabilities } = await enforcePageCapability('teachers:view')
+  const canEdit = hasCapability(capabilities, 'teachers:write')
+
+  const [teacher, history, schools] = await Promise.all([
     getTeacherById(id).catch(() => null),
     getTeacherAssignmentHistory(id).catch(() => []),
-    getSchoolsForAttendance().catch(() => []),
-    getCurrentUserRole(),
+    canEdit ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
   ])
 
   if (!teacher) notFound()
-  const canEdit =
-    role === 'super_admin' ||
-    role === 'organization_admin' ||
-    role === 'unit_admin' ||
-    role === 'institution_admin'
 
   return (
     <div className="space-y-6 max-w-5xl">

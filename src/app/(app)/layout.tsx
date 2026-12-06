@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { getCallerAuthSession } from '@/lib/auth/permissions'
 import { AppShell } from '@/components/layout/app-shell'
 import { Providers } from '@/components/layout/providers'
 
@@ -8,14 +8,18 @@ interface AppLayoutProps {
 }
 
 export default async function AppLayout({ children }: AppLayoutProps) {
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/sign-in')
+  const session = await getCallerAuthSession()
+  if (!session) redirect('/sign-in')
 
   return (
     <Providers>
-      <AppShell>{children}</AppShell>
+      <AppShell
+        role={session.profile.role}
+        fullName={session.profile.full_name}
+        capabilities={session.capabilities}
+      >
+        {children}
+      </AppShell>
     </Providers>
   )
 }

@@ -1,3 +1,5 @@
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import {
   getSchoolsForAttendance,
   getStudentsForAttendance,
@@ -22,7 +24,8 @@ function todayDate(): string {
 }
 
 export default async function AttendancePage({ searchParams }: AttendancePageProps) {
-
+  const { capabilities } = await enforcePageCapability(['attendance:view', 'attendance:record'])
+  const canRecord = hasCapability(capabilities, 'attendance:record')
   const sp = await searchParams
 
   const schools = await getSchoolsForAttendance()
@@ -93,6 +96,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
           event_date={selectedDate}
           students={students}
           existing={existing}
+          canRecord={canRecord}
         />
       )}
 

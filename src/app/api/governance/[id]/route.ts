@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getCallerAuthSession } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { getRecommendationById } from '@/features/ai-core/queries'
 import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 
@@ -8,13 +9,18 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const session = await getCallerAuthSession()
 
-  if (!user) {
+  if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  const { supabase, capabilities } = session
+
+  if (
+    !hasCapability(capabilities, 'governance:view') &&
+    !hasCapability(capabilities, 'ai:view')
+  ) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
   const reco = await getRecommendationById(id).catch(() => null)
@@ -102,6 +108,7 @@ export async function GET(
     algorithm: mr?.algorithm ?? null,
     scoreMeta,
     entity,
+    canDecide: hasCapability(capabilities, 'governance:decide'),
     decisionLog: decisionLog ?? null,
   })
 }

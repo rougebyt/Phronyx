@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { createClient } from '@/lib/supabase/server'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 import { DATA_MODE } from '@/config/data-mode'
 import { isBatchTriageAllowed } from './triage'
 
@@ -56,14 +56,12 @@ export async function submitBatchDecisionAction(
     }
   }
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return { error: 'Unauthorized', success: false, processedCount: 0 }
+  const auth = await requireAuthorizedCapability('governance:decide')
+  if (auth.error !== null) {
+    return { error: auth.error, success: false, processedCount: 0 }
   }
+  const supabase = auth.supabase
+  const user = { id: auth.userId }
 
   const { data: rows, error: fetchError } = await supabase
     .from('ai_recommendations')

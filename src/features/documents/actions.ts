@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { requireAuthorizedCapability } from '@/lib/auth/permissions'
 import { revalidatePath } from 'next/cache'
 import { DOCUMENT_BUCKET } from './queries'
 
@@ -25,10 +25,9 @@ export async function uploadDocumentAction(
   _prev: DocumentUploadState,
   formData: FormData
 ): Promise<DocumentUploadState> {
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Unauthorized', success: false }
+  const auth = await requireAuthorizedCapability('documents:write')
+  if (auth.error !== null) return { error: auth.error, success: false }
+  const supabase = auth.supabase
 
   const school_id = formData.get('school_id') as string
   const file = formData.get('file') as File | null
@@ -62,9 +61,9 @@ export async function uploadDocumentAction(
 }
 
 export async function deleteDocumentAction(school_id: string, filename: string): Promise<void> {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return
+  const auth = await requireAuthorizedCapability('documents:write')
+  if (auth.error !== null) return
+  const supabase = auth.supabase
 
   await supabase.storage
     .from(DOCUMENT_BUCKET)

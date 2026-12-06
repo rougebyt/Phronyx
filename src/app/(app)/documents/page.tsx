@@ -1,3 +1,5 @@
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { getSchoolsForAttendance } from '@/features/attendance/queries'
 import { listDocuments, formatFileSize, getFileIcon } from '@/features/documents/queries'
 import { DocumentUploader } from '@/features/documents/document-uploader'
@@ -18,7 +20,8 @@ const FILE_ICONS = {
 }
 
 export default async function DocumentsPage({ searchParams }: DocumentsPageProps) {
-
+  const { capabilities } = await enforcePageCapability('documents:view')
+  const canWrite = hasCapability(capabilities, 'documents:write')
   const sp = await searchParams
   const selectedSchoolId = sp.school_id ?? ''
 
@@ -56,7 +59,7 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
       {selectedSchoolId && selectedSchool && (
         <>
           {/* Upload */}
-          <DocumentUploader school_id={selectedSchoolId}  />
+          {canWrite && <DocumentUploader school_id={selectedSchoolId} />}
 
           {/* File list */}
           {documents.length === 0 ? (
@@ -99,7 +102,7 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
                           </svg>
                           Download
                         </a>
-                        <DocumentDeleteButton schoolId={selectedSchoolId} filename={doc.name} />
+                        {canWrite && <DocumentDeleteButton schoolId={selectedSchoolId} filename={doc.name} />}
                       </div>
                     </div>
                   )

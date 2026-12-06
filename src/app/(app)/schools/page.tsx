@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { getSchools, getOrganizationalUnitsForSelect } from '@/features/schools/queries'
 import { AddSchoolModal } from '@/features/schools/add-school-modal'
-import { getCurrentUserRole } from '@/lib/auth/permissions'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { SchoolStatusBadge, SchoolTypeBadge } from '@/components/shared/badge'
 import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
 import { Pagination } from '@/components/shared/pagination'
@@ -12,11 +13,11 @@ interface SchoolsPageProps {
 }
 
 export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
-
+  const { capabilities } = await enforcePageCapability('schools:view')
   const sp = await searchParams
   const page = parseInt(sp.page ?? '1')
 
-  const [{ data: schools, count }, units, role] = await Promise.all([
+  const [{ data: schools, count }, units] = await Promise.all([
     getSchools({
       page,
       page_size: 25,
@@ -25,10 +26,9 @@ export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
       operational_status: sp.status,
     }),
     getOrganizationalUnitsForSelect().catch(() => []),
-    getCurrentUserRole(),
   ])
 
-  const canCreate = role === 'super_admin' || role === 'organization_admin' || role === 'unit_admin'
+  const canCreate = hasCapability(capabilities, 'schools:create')
 
   return (
     <div className="space-y-6 max-w-7xl">

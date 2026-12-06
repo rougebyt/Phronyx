@@ -4,6 +4,8 @@ import { getRecommendationById } from '@/features/ai-core/queries'
 import { ShapChart } from '@/features/ai-core/shap-chart'
 import { ScoreRing } from '@/features/ai-core/confidence-badge'
 import { DecisionForm } from '@/features/ai-core/decision-form'
+import { enforcePageCapability } from '@/lib/auth/permissions'
+import { hasCapability } from '@/lib/auth/capabilities'
 import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { createClient } from '@/lib/supabase/server'
 
@@ -40,6 +42,8 @@ const MODEL_DESCRIPTIONS: Record<string, { title: string; description: string; e
 }
 
 export default async function RecommendationDetailPage({ params }: RecommendationDetailPageProps) {
+  const { capabilities } = await enforcePageCapability(['ai:view', 'governance:view'])
+  const canDecide = hasCapability(capabilities, 'governance:decide')
   const { id } = await params
 
   const reco = await getRecommendationById(id).catch(() => null)
@@ -260,7 +264,15 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
 
           {/* Governance form */}
           {isPending && (
-            <DecisionForm recommendationId={id}  />
+            canDecide ? (
+              <DecisionForm recommendationId={id} />
+            ) : (
+              <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5">
+                <p className="text-slate-400 text-xs">
+                  Advisory insight view only — your role does not hold Governance approval/override permission.
+                </p>
+              </div>
+            )
           )}
         </div>
       </div>
