@@ -3,7 +3,7 @@
 ## Before Contributing
 
 - Keep changes focused and preserve existing architecture.
-- Do not commit secrets, personal records, or institution-specific data.
+- Do not commit secrets, personal records, institution-specific data, database dumps, or deployment credentials.
 - Keep synthetic demo records separate from operational records.
 - Preserve RLS and least-privilege behavior.
 - Document country-neutral hierarchy assumptions.

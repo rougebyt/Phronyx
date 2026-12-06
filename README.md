@@ -1,8 +1,10 @@
-# Education Intelligence Platform
+# Phronyx
 
-A generic, English-only education data management, analytics, and decision-support platform built with Next.js and Supabase. It supports configurable multi-branch organizational hierarchies, delegated scoped roles, schools, teachers, students, attendance, inventory, documents, advisory AI insights, policy simulation, governance review, and ML model monitoring.
+Phronyx is an AI-supported education intelligence platform for managing data and turning it into explainable, governed decisions. Built with Next.js and Supabase, it combines configurable multi-branch organizational hierarchies, delegated scoped roles, and operational modules for schools, teachers, students, attendance, inventory, and documents.
 
-Synthetic demo data is clearly separated from operational data. AI outputs are advisory and require human review; they are not guaranteed outcomes or authoritative decisions.
+Its AI capabilities include dropout-risk and school-performance analysis, equity-gap detection, teacher-demand forecasting, resource-allocation guidance, SHAP-based explanations, policy simulation, and ML model drift monitoring. Recommendations are advisory, require human review, and are not guaranteed outcomes or authoritative decisions.
+
+Synthetic demo data is clearly separated from operational data.
 
 ## Architecture
 
@@ -86,30 +88,38 @@ flowchart LR
 
 1. Install frontend dependencies:
 
-   ```bash
-   npm install
-   ```
+   **Install frontend dependencies**
+
+   > ```bash
+   > npm install
+   > ```
 
 2. Copy the environment template:
 
-   ```bash
-   cp .env.example .env.local
-   ```
+   **Copy the environment template**
+
+   > ```bash
+   > cp .env.example .env.local
+   > ```
 
 3. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and, for trusted setup/ML commands, `SUPABASE_SERVICE_ROLE_KEY`.
 
 4. Start a fresh Supabase project or local stack:
 
-   ```bash
-   supabase start
-   supabase db reset
-   ```
+   **Start Supabase**
+
+   > ```bash
+   > supabase start
+   > supabase db reset
+   > ```
 
 5. Start the application:
 
-   ```bash
-   npm run dev
-   ```
+   **Start the development server**
+
+   > ```bash
+   > npm run dev
+   > ```
 
 The current migration creates the generic schema and Storage bucket. It does not claim or copy an existing production database. Reference, organization, role, and operational records must be provisioned explicitly.
 
@@ -148,32 +158,27 @@ Set `NEXT_PUBLIC_DATA_MODE=demo` or `NEXT_PUBLIC_DATA_MODE=operational`.
 - Switching the application mode filters records; it does not convert or delete records.
 - Database RLS and application queries must continue to enforce mode isolation.
 
-## Forking and Customizing
+Create the Python environment used by the setup and ML scripts.
 
-The public repository is a template, not a deployed organization-specific instance.
+**Create the Python environment and install ML dependencies**
 
-When creating a fork:
-
-1. Start with demo mode and synthetic data.
-2. Replace labels, hierarchy levels, branding, and feature policies as needed.
-3. Keep real student, teacher, staff, attendance, and document data out of the public repository.
-4. Use a separate private fork or private configuration for organization-specific credentials and data.
-5. Keep the public template provider-neutral: do not commit project URLs, API keys, database dumps, or deployment credentials.
-
-For a private deployment, use Vercel environment variables and a private Supabase project. For a local fork, copy `.env.example` to `.env.local` and use the local or hosted Supabase keys described below.
-
-Create the Python environment used by the setup and ML scripts:
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r ml/requirements.txt
-```
+> ```bash
+> python3 -m venv .venv
+> .venv/bin/python -m pip install -r ml/requirements.txt
+> ```
 
 ## Initial Administrator and Demo Setup
 
 A fresh database has no application users. After applying the migrations:
 
-1. Run `.venv/bin/python ml/notebooks/bootstrap_admin.py` to create one temporary super-administrator.
+1. Create one temporary super-administrator:
+
+   **Create the initial administrator**
+
+   > ```bash
+   > .venv/bin/python ml/notebooks/bootstrap_admin.py
+   > ```
+
 2. Sign in with the printed credentials.
 3. `/setup` requires a new name, email, and password before normal application routes become available.
 4. Run the synthetic data generator.
@@ -183,46 +188,65 @@ The bootstrap command refuses to create a second super-administrator, and public
 
 ## Synthetic Data
 
-The repository ships a generic template at `ml/hierarchy.example.json` (like `.env.example`). Copy it to a git-ignored local config and customize it for your hierarchy before generating data:
+The repository ships a generic template at `ml/hierarchy.example.json` (like `.env.example`). Copy it to a git-ignored local config and customize it for your hierarchy before generating data.
 
-```bash
-cp ml/hierarchy.example.json ml/hierarchy.local.json
-```
+**Copy the hierarchy template**
+
+> ```bash
+> cp ml/hierarchy.example.json ml/hierarchy.local.json
+> ```
 
 In `ml/hierarchy.local.json`, set:
 - `"organization"`: Top-level tenant name (for example `"Example Education Network"` or `"Regional Education Bureau"`).
 - `"organization_code"`: Keep a `demo-*` prefix (such as `"demo-example"`) so `--reset-demo` can identify and clean up demo tenants safely.
 - `"levels"`: Ordered top-to-bottom (`Level 1` is created as a single root unit, and deeper levels fan out child units down to schools).
 
-Generate demo schools, teachers, students, attendance, outcomes, inventory, and quality scores:
+Generate demo schools, teachers, students, attendance, outcomes, inventory, and quality scores.
 
-```bash
-.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json
-```
+**Generate demo data**
 
-Repeatable generation is seeded (`--scale small`, `medium`, or `large`, or omit `--hierarchy-config` to use `ml/hierarchy.example.json` directly). To wipe demo organizations and demo-mode records before regenerating with a new hierarchy:
+> ```bash
+> .venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json
+> ```
 
-```bash
-.venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json --reset-demo
-```
+Repeatable generation is seeded (`--scale small`, `medium`, or `large`, or omit `--hierarchy-config` to use `ml/hierarchy.example.json` directly). To wipe demo organizations and demo-mode records before regenerating with a new hierarchy.
 
-The reset option detaches any `user_profiles` linked to the deleted demo organization/units and never deletes operational records. After regenerating demo data, re-run `train_all.py` / `run_inference.py` (or refresh `mv_school_aggregate_features`) and re-assign any test users in **Users & Access** (`/access`).
+**Reset and regenerate demo data**
+
+> ```bash
+> .venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json --reset-demo
+> ```
+
+The reset option detaches any `user_profiles` linked to the deleted demo organization/units and never deletes operational records. After regenerating demo data, re-run the training and inference workflows:
+
+**Retrain and run inference after resetting demo data**
+
+> ```bash
+> .venv/bin/python ml/notebooks/train_all.py
+> .venv/bin/python ml/notebooks/run_inference.py --model equity_gap_analyzer --dry-run
+> ```
+
+You can also refresh `mv_school_aggregate_features`, then re-assign any test users in **Users & Access** (`/access`).
 
 ## ML Workflows
 
-Train all available demo models using the same environment:
+Train all available demo models using the same environment.
 
-```bash
-.venv/bin/python ml/notebooks/train_all.py
-```
+**Train all demo models**
+
+> ```bash
+> .venv/bin/python ml/notebooks/train_all.py
+> ```
 
 Training writes `.joblib` models and paired metadata JSON files to `ml/artifacts/`. These generated files are not committed, so a fresh checkout needs model training before inference. Training also registers each model and its local artifact path in Supabase.
 
-Run inference from an environment where the registered model artifact paths are available:
+Run inference from an environment where the registered model artifact paths are available.
 
-```bash
-.venv/bin/python ml/notebooks/run_inference.py --model equity_gap_analyzer --dry-run
-```
+**Run a dry inference check**
+
+> ```bash
+> .venv/bin/python ml/notebooks/run_inference.py --model equity_gap_analyzer --dry-run
+> ```
 
 Models trained with the demo workflows use synthetic or proxy data unless explicitly replaced with verified production data. Do not present their metrics as production validation. See [ML pipeline documentation](docs/ML_PIPELINE.md).
 
@@ -244,19 +268,23 @@ Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT
 
 ## Checks
 
-```bash
-npm run lint
-npm test
-npm run build
-python3 -m py_compile ml/notebooks/*.py
-.venv/bin/python -m pytest ml/tests
-```
+**Run all project checks**
 
-To verify multi-branch RLS isolation against a local Supabase instance:
+> ```bash
+> npm run lint
+> npm test
+> npm run build
+> python3 -m py_compile ml/notebooks/*.py
+> .venv/bin/python -m pytest ml/tests
+> ```
 
-```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify_rls.sql
-```
+To verify multi-branch RLS isolation against a local Supabase instance.
+
+**Verify RLS isolation**
+
+> ```bash
+> psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify_rls.sql
+> ```
 
 ## Security and Privacy
 

@@ -52,7 +52,7 @@ export default function SignInPage() {
               <path d="M2 12l10 5 10-5"/>
             </svg>
           </div>
-          <span className="text-white font-semibold tracking-wide text-sm">Education Intelligence Platform</span>
+          <span className="text-white font-semibold tracking-wide text-sm">Phronyx</span>
         </div>
 
         {/* Center content */}
@@ -68,7 +68,7 @@ export default function SignInPage() {
             </span>
           </div>
           <h1 className="text-4xl font-bold text-white leading-tight" style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-            Education Intelligence<br />
+            Phronyx<br />
             <span className="text-blue-400">for every education system</span><br />
             and organization
           </h1>
@@ -98,7 +98,7 @@ AI-assisted insights, analytics, policy simulation, and human-governed decision 
                 <path d="M2 12l10 5 10-5"/>
               </svg>
             </div>
-            <span className="text-white font-semibold text-sm">Education Intelligence Platform</span>
+            <span className="text-white font-semibold text-sm">Phronyx</span>
           </div>
 
           <div className="mb-10">

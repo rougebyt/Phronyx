@@ -79,7 +79,7 @@ export function Sidebar({
               </svg>
             </div>
             <div className="min-w-0">
-              <p className="text-white text-sm font-semibold leading-none truncate">Education Intelligence</p>
+              <p className="text-white text-sm font-semibold leading-none truncate">Phronyx</p>
               <p className="text-slate-500 text-[10px] mt-0.5 leading-none truncate">Data and decision support</p>
             </div>
           </div>

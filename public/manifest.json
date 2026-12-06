@@ -1,6 +1,6 @@
 {
-  "name": "Education Intelligence Platform",
-  "short_name": "EduIntel",
+  "name": "Phronyx",
+  "short_name": "Phronyx",
   "description": "Configurable education data management and decision-support platform",
   "start_url": "/attendance",
   "display": "standalone",

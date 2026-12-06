@@ -6,13 +6,13 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 const dmSerif = DM_Serif_Display({ subsets: ['latin'], weight: ['400'], variable: '--font-dm-serif' })
 
 export const metadata: Metadata = {
-  title: { default: 'Education Intelligence Platform', template: '%s | Education Intelligence Platform' },
+  title: { default: 'Phronyx', template: '%s | Phronyx' },
   description: 'Configurable education data management and decision-support platform',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Education Intelligence Platform',
+    title: 'Phronyx',
   },
 }
 
