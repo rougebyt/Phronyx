@@ -1,6 +1,6 @@
 # Supabase Auth Email Templates
 
-These HTML templates match the dark-mode palette of the Edu Intelligence web app (`#0a0f1e` backdrop, `#0d1117` cards, `#161e2e` surfaces, `#2563eb` primary actions).
+These HTML templates match the dark-mode palette of the Phronyx web app (`#0a0f1e` backdrop, `#0d1117` cards, `#161e2e` surfaces, `#2563eb` primary actions).
 
 ## How to Install in Supabase Dashboard
 
@@ -10,9 +10,9 @@ These HTML templates match the dark-mode palette of the Edu Intelligence web app
 
 | File | Supabase Template Slot | Suggested Email Subject |
 | --- | --- | --- |
-| [`reset-password.html`](./reset-password.html) | **Reset Password** | `{{ .Token }} — Reset your Edu Intelligence password` |
-| [`invite-user.html`](./invite-user.html) | **Invite User** | `You're invited to Edu Intelligence` |
-| [`magic-link.html`](./magic-link.html) | **Magic Link** | `{{ .Token }} — Your Edu Intelligence sign-in code` |
+| [`reset-password.html`](./reset-password.html) | **Reset Password** | `{{ .Token }} — Reset your Phronyx password` |
+| [`invite-user.html`](./invite-user.html) | **Invite User** | `You're invited to Phronyx` |
+| [`magic-link.html`](./magic-link.html) | **Magic Link** | `{{ .Token }} — Your Phronyx sign-in code` |
 
 ## Important Notes for OTP Password Reset
 
