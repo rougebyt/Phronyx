@@ -61,9 +61,27 @@ def test_ml_feature_views_contain_expected_columns():
         assert re.search(rf"\b{re.escape(col)}\b", sql), f"Missing column {col} in ML views SQL"
 
 
-def test_reset_demo_uses_atomic_rpc_and_aborts_cleanly():
+def test_reset_demo_uses_atomic_rpc_and_aborts_cleanly(monkeypatch):
+    import importlib
+    import importlib.util
+    import types
     import pytest
-    import generate
+
+    stubs = {
+        "jwt": types.ModuleType("jwt"),
+        "dotenv": types.ModuleType("dotenv"),
+        "faker": types.ModuleType("faker"),
+        "supabase": types.ModuleType("supabase"),
+    }
+    stubs["dotenv"].load_dotenv = lambda *args, **kwargs: None
+    stubs["faker"].Faker = object
+    stubs["supabase"].create_client = lambda *args, **kwargs: None
+
+    for mod_name, stub in stubs.items():
+        if importlib.util.find_spec(mod_name) is None:
+            monkeypatch.setitem(sys.modules, mod_name, stub)
+
+    generate = importlib.import_module("generate")
 
     class _MockExec:
         def __init__(self, should_fail: bool = False):
