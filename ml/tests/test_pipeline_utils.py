@@ -63,7 +63,6 @@ def test_ml_feature_views_contain_expected_columns():
 
 def test_reset_demo_uses_atomic_rpc_and_aborts_cleanly(monkeypatch):
     import importlib
-    import importlib.util
     import types
     import pytest
 
@@ -78,8 +77,7 @@ def test_reset_demo_uses_atomic_rpc_and_aborts_cleanly(monkeypatch):
     stubs["supabase"].create_client = lambda *args, **kwargs: None
 
     for mod_name, stub in stubs.items():
-        if importlib.util.find_spec(mod_name) is None:
-            monkeypatch.setitem(sys.modules, mod_name, stub)
+        monkeypatch.setitem(sys.modules, mod_name, stub)
 
     generate = importlib.import_module("generate")
 
