@@ -302,6 +302,7 @@ Never commit `.env.local`, service-role keys, database dumps, personal records, 
 
 ## Known Limitations
 
+- Demo policy simulations extrapolate from synthetic training relationships and may predict unrealistic saturation, such as 100% outcomes after sufficiently large interventions. Real-world resource effects can have diminishing returns, and production decisions should use representative validated data and domain review.
 - The baseline migration reconstructs the application contract; it cannot prove the original hosted Supabase policies or historical data.
 - Deeper custom reporting and automated background ML scheduling remain deployment-dependent.
 - Database integration, Storage, and live ML workflows require Supabase credentials and external setup.
