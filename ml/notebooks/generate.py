@@ -120,6 +120,22 @@ def reset_demo(client) -> None:
         )
         org_unit_ids = [row["id"] for row in org_units]
 
+        # Abort if any operational schools exist under this demo-* organization
+        for index in range(0, len(org_unit_ids), 200):
+            op_schools = (
+                client.table("schools")
+                .select("id, name")
+                .eq("data_mode", "operational")
+                .in_("unit_id", org_unit_ids[index:index + 200])
+                .limit(1)
+                .execute()
+                .data
+            )
+            if op_schools:
+                raise SystemExit(
+                    f"Refusing --reset-demo: organization {org_id} contains operational school(s) such as '{op_schools[0]['name']}'."
+                )
+
         # Detach any user profiles referencing this demo org/units before deleting
         client.table("user_profiles").update({"organization_id": None}).eq("organization_id", org_id).execute()
         for index in range(0, len(org_unit_ids), 200):

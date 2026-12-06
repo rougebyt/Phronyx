@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/rougebyt/Phronyx/security/policy
+    about: Please report security vulnerabilities privately via SECURITY.md rather than opening a public issue.

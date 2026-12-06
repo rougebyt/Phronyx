@@ -50,7 +50,7 @@ export function PolicySimulator({ input }: SimulatorProps) {
           <div className="flex items-center justify-between gap-2">
             <p className="text-white font-semibold text-sm">Configure Interventions</p>
             <span className="text-[10px] px-2 py-0.5 rounded-full border border-white/10 bg-white/5 text-slate-400">
-              {input.weights_source === 'model_shap' ? 'SHAP-calibrated weights' : 'Baseline weights'}
+              {input.weights_source === 'model_shap' ? 'SHAP-adjusted weights' : 'Baseline weights'}
             </span>
           </div>
 

@@ -80,7 +80,7 @@ def main() -> None:
     if isinstance(existing, list) and existing:
         raise SystemExit("A super administrator already exists; bootstrap is disabled")
 
-    password = args.password or generate_password()
+    password = args.password or os.environ.get("BOOTSTRAP_ADMIN_PASSWORD") or generate_password()
     auth_response = api_request(url, api_key, "POST", "/auth/v1/admin/users", {
         "email": args.email,
         "password": password,
@@ -104,7 +104,7 @@ def main() -> None:
     print("Temporary bootstrap administrator created.")
     print(f"Email: {args.email}")
     print(f"Temporary password: {password}")
-    print("Change both credentials immediately after the first login.")
+    print("Security notice: Clear shell history/logs and change both credentials immediately on first login.")
 
 
 if __name__ == "__main__":

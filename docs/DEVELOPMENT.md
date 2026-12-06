@@ -11,14 +11,15 @@ Open `http://localhost:3000`.
 
 ## Database
 
-Use the Supabase CLI with a local stack or fresh project:
+Use the Supabase CLI with the included `supabase/config.toml` for a local stack, or link a fresh hosted project (`supabase link` + `supabase db push`):
 
 ```bash
 supabase start
 supabase db reset
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify_rls.sql
 ```
 
-Set environment variables from `.env.example`.
+Set environment variables from `.env.example`. Operational deployments should also set `active_data_mode = 'operational'` in `public.platform_runtime_config`.
 
 ## Synthetic Data
 

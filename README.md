@@ -60,12 +60,12 @@ flowchart LR
 - Organization-, unit-, and institution-scoped authorization
 - School, teacher, student, attendance, inventory, and document management (create, update, transfer, and upload/download flows)
 - Interactive Recharts dashboards (30-day attendance trend, risk bands, grade/gender breakdown, subject performance, and hierarchical unit rollups)
-- AI recommendations with confidence bands, data-quality scoring, and SHAP explanations
-- Human approval, override, dismissal, and immutable decision audit history
-- SHAP-calibrated policy simulation, feature drift (PSI) logging, and ML model monitoring
-- Admin-provisioned user and role management in Settings
-- Demo and operational data modes
-- Supabase authentication, Row Level Security, and scoped Storage policies
+- AI recommendations with completeness-based confidence scores, estimated score bands, data-quality scoring, and SHAP explanations
+- Human approval, override, dismissal, and trigger-enforced immutable decision audit history
+- SHAP-adjusted heuristic policy simulation, feature drift (PSI) logging, and ML model monitoring
+- Admin-provisioned user, role policy template, and per-account permission management in Users & Access (`/access`)
+- Strictly isolated Demo and Operational data modes (app filters + restrictive PostgreSQL RLS)
+- Supabase authentication, tenant/subtree Row Level Security, and capability-gated Storage policies
 
 ## Technology
 
@@ -90,7 +90,7 @@ flowchart LR
 
 - Node.js 20 or newer
 - npm
-- Python 3.10 or newer
+- Python 3.12 (tested in CI; 3.10+ with compatible wheels)
 - A Supabase project
 - Supabase CLI for migration and local development
 
@@ -114,7 +114,7 @@ flowchart LR
 
 3. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and, for trusted setup/ML commands, `SUPABASE_SERVICE_ROLE_KEY`.
 
-4. Start a fresh Supabase project or local stack:
+4. Start a fresh local Supabase stack (`supabase/config.toml` is included) or link a hosted project (`supabase link --project-ref <ref> && supabase db push`):
 
    **Start Supabase**
 
@@ -157,7 +157,7 @@ Default roles are:
 - `analyst`
 - `auditor`
 
-A role determines permitted actions. Organizational scope determines which units and institutions are visible. UI navigation is not a security boundary; Supabase RLS and server-side queries enforce access.
+A role determines permitted actions via default organization/role templates plus per-account overrides in **Users & Access** (`/access`), and organizational scope determines which units and institutions are visible. UI navigation is not a security boundary; PostgreSQL RLS (`has_capability`, tenant metadata policies, and mode guards) and server-side action checks enforce access.
 
 ## Data Modes
 
@@ -165,8 +165,8 @@ Set `NEXT_PUBLIC_DATA_MODE=demo` or `NEXT_PUBLIC_DATA_MODE=operational`.
 
 - Demo records use `data_mode='demo'` and must not be presented as real.
 - Operational records use `data_mode='operational'`.
-- Switching the application mode filters records; it does not convert or delete records.
-- Database RLS and application queries must continue to enforce mode isolation.
+- `platform_runtime_config.active_data_mode` (defaults to `'demo'`) enforces mode separation inside PostgreSQL via `AS RESTRICTIVE` RLS policies. When switching a deployment to `operational`, update that server setting alongside `NEXT_PUBLIC_DATA_MODE=operational` (`UPDATE public.platform_runtime_config SET active_data_mode = 'operational' WHERE id = true;`).
+- Switching modes never converts or deletes existing records.
 
 Create the Python environment used by the setup and ML scripts.
 
@@ -194,7 +194,7 @@ A fresh database has no application users. After applying the migrations:
 4. Run the synthetic data generator.
 5. Create additional accounts only through an authorized administrator workflow.
 
-The bootstrap command refuses to create a second super-administrator, and public signup is intentionally disabled.
+The bootstrap command refuses to create a second super-administrator, and public signup is intentionally disabled. Do not log or commit the printed temporary password (you can pass `BOOTSTRAP_ADMIN_PASSWORD` via environment instead of CLI arguments).
 
 ## Synthetic Data
 
