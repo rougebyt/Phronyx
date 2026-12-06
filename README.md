@@ -227,7 +227,7 @@ Repeatable generation is seeded (`--scale small`, `medium`, or `large`, or omit 
 > .venv/bin/python ml/notebooks/generate.py --scale small --hierarchy-config ml/hierarchy.local.json --reset-demo
 > ```
 
-The reset option detaches any `user_profiles` linked to the deleted demo organization/units and never deletes operational records. After regenerating demo data, re-run the training and inference workflows:
+The reset option runs preflight safety checks via a transactional database RPC (`reset_demo_data`), refuses to run if any `demo-*` organization contains operational data, detaches `user_profiles` linked only to deleted demo organizations/units, and leaves operational records untouched. After regenerating demo data, re-run the training and inference workflows:
 
 **Retrain and run inference after resetting demo data**
 
@@ -258,11 +258,11 @@ Run inference from an environment where the registered model artifact paths are 
 > .venv/bin/python ml/notebooks/run_inference.py --model equity_gap_analyzer --dry-run
 > ```
 
-Models trained with the demo workflows use synthetic or proxy data unless explicitly replaced with verified production data. Do not present their metrics as production validation. See [ML pipeline documentation](docs/ML_PIPELINE.md).
+Models trained with the bundled workflows use synthetic or proxy data and register deployment-wide entries (`model_registry.organization_id = NULL`) unless explicitly scoped to a tenant and replaced with verified production data. Do not present synthetic metrics as production validation. See [ML pipeline documentation](docs/ML_PIPELINE.md).
 
 ## Storage
 
-The migration initializes the private `education-documents` bucket with a 10 MB file limit and the existing PDF, image, spreadsheet, CSV, and Word MIME types. Storage object paths must remain `schools/{school_id}/{filename}` so RLS scope checks can identify the institution.
+The migration initializes the private `education-documents` bucket with a 10 MB file limit and the existing PDF, image, spreadsheet, CSV, and Word MIME types. Storage policies validate `schools/{school_id}/{filename}` paths against both the caller's role/hierarchy scope (`visible_school_ids()`) and the active database `data_mode` (`platform_runtime_config.active_data_mode`).
 
 ## Deployment
 
@@ -303,6 +303,7 @@ Never commit `.env.local`, service-role keys, database dumps, personal records, 
 ## Known Limitations
 
 - Demo policy simulations extrapolate from synthetic training relationships and may predict unrealistic saturation, such as 100% outcomes after sufficiently large interventions. Real-world resource effects can have diminishing returns, and production decisions should use representative validated data and domain review.
+- Model ownership and synthetic baseline workflows: `model_registry`, `model_drift_logs`, and `model_metrics` support nullable `organization_id` tenant ownership (`organization_id IS NULL` for shared deployment-wide baseline models; non-null `organization_id` for organization-isolated operational models). The 5 bundled `ml/notebooks/train_*.py` workflows register deployment-wide baseline models (`organization_id IS NULL`); multi-tenant operational deployments requiring per-tenant models or private monitoring must populate `model_registry.organization_id` and isolate model artifacts per organization.
 - The baseline migration reconstructs the application contract; it cannot prove the original hosted Supabase policies or historical data.
 - Deeper custom reporting and automated background ML scheduling remain deployment-dependent.
 - Database integration, Storage, and live ML workflows require Supabase credentials and external setup.

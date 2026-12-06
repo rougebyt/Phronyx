@@ -59,3 +59,35 @@ def test_ml_feature_views_contain_expected_columns():
     ]
     for col in expected_school_cols + expected_student_cols:
         assert re.search(rf"\b{re.escape(col)}\b", sql), f"Missing column {col} in ML views SQL"
+
+
+def test_reset_demo_uses_atomic_rpc_and_aborts_cleanly():
+    import pytest
+    import generate
+
+    class _MockExec:
+        def __init__(self, should_fail: bool = False):
+            self.should_fail = should_fail
+
+        def execute(self):
+            if self.should_fail:
+                raise RuntimeError("Refusing reset_demo_data: organization contains operational school")
+            return {"data": {"deleted_demo_organizations": 1}}
+
+    class _MockClient:
+        def __init__(self, should_fail: bool = False):
+            self.should_fail = should_fail
+            self.calls: list[tuple[str, dict]] = []
+
+        def rpc(self, fn_name: str, params: dict):
+            self.calls.append((fn_name, params))
+            return _MockExec(self.should_fail)
+
+    ok_client = _MockClient(should_fail=False)
+    generate.reset_demo(ok_client)
+    assert ok_client.calls == [("reset_demo_data", {})]
+
+    failing_client = _MockClient(should_fail=True)
+    with pytest.raises(SystemExit):
+        generate.reset_demo(failing_client)
+    assert failing_client.calls == [("reset_demo_data", {})]

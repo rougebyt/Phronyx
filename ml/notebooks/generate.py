@@ -15,8 +15,6 @@ from dotenv import load_dotenv
 from faker import Faker
 from supabase import create_client
 
-from db_utils import fetch_all_rows
-
 SEED = 42
 SCALE_CONFIG = {
     "small": {"units_per_parent": 3, "schools_per_leaf": 2, "students_per_school": (60, 180)},
@@ -89,65 +87,11 @@ def seed_hierarchy(client, config: dict, scale: str) -> tuple[dict, list[str], l
 
 
 def reset_demo(client) -> None:
-    """Delete synthetic rows only. Operational rows are excluded or never selected."""
-    demo_recommendations = fetch_all_rows(
-        client,
-        "ai_recommendations",
-        columns="id",
-        configure_query=lambda q: q.eq("data_mode", "demo"),
-    )
-    recommendation_ids = [row["id"] for row in demo_recommendations]
-    for index in range(0, len(recommendation_ids), 200):
-        client.table("ai_decision_logs").delete().in_("recommendation_id", recommendation_ids[index:index + 200]).execute()
-
-    tables = [
-        "ai_recommendations", "model_drift_logs", "model_metrics", "data_quality_scores",
-        "academic_outcome_events", "attendance_events", "enrollment_events",
-        "resource_events", "teacher_assignment_events", "students", "teachers", "schools",
-    ]
-    for table in tables:
-        client.table(table).delete().eq("data_mode", "demo").execute()
-
-    demo_organizations = client.table("organizations").select("id").like("code", "demo-%").execute().data
-    for organization in demo_organizations:
-        org_id = organization["id"]
-        org_units = (
-            client.table("organizational_units")
-            .select("id")
-            .eq("organization_id", org_id)
-            .execute()
-            .data
-        )
-        org_unit_ids = [row["id"] for row in org_units]
-
-        # Abort if any operational schools exist under this demo-* organization
-        for index in range(0, len(org_unit_ids), 200):
-            op_schools = (
-                client.table("schools")
-                .select("id, name")
-                .eq("data_mode", "operational")
-                .in_("unit_id", org_unit_ids[index:index + 200])
-                .limit(1)
-                .execute()
-                .data
-            )
-            if op_schools:
-                raise SystemExit(
-                    f"Refusing --reset-demo: organization {org_id} contains operational school(s) such as '{op_schools[0]['name']}'."
-                )
-
-        # Detach any user profiles referencing this demo org/units before deleting
-        client.table("user_profiles").update({"organization_id": None}).eq("organization_id", org_id).execute()
-        for index in range(0, len(org_unit_ids), 200):
-            client.table("user_profiles").update({"unit_id": None}).in_(
-                "unit_id", org_unit_ids[index:index + 200]
-            ).execute()
-
-        # Clear self-referencing parent links before cascading org delete
-        client.table("organizational_units").update({"parent_unit_id": None}).eq("organization_id", org_id).execute()
-        client.table("organizational_units").delete().eq("organization_id", org_id).execute()
-        client.table("organizational_levels").delete().eq("organization_id", org_id).execute()
-        client.table("organizations").delete().eq("id", org_id).execute()
+    """Preflight and atomically delete demo rows and demo-* organizations via RPC."""
+    try:
+        client.rpc("reset_demo_data", {}).execute()
+    except Exception as exc:
+        raise SystemExit(f"Demo reset aborted without modifying records: {exc}") from exc
 
 
 def recent_school_days(today: date, count: int = 12) -> list[str]:
