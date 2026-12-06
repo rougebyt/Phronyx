@@ -49,15 +49,10 @@ flowchart LR
 | [![School performance AI insight](docs/screenshots/ai-insight-school-performance.png)](docs/screenshots/ai-insight-school-performance.png) | [![Policy simulation](docs/screenshots/policy-simulation.png)](docs/screenshots/policy-simulation.png) |
 | **School performance forecast**<br>Projected performance, top decision factors, and human-review decisions. | **Policy simulation**<br>Compare intervention scenarios and projected school outcomes before allocation. |
 
-| Analytics | Performance forecast |
+| Analytics | |
 | --- | --- |
-| [![Phronyx analytics](docs/screenshots/analytics-1.png)](docs/screenshots/analytics-1.png) | [![School performance forecast](docs/screenshots/performance-forecast.png)](docs/screenshots/performance-forecast.png) |
-| **Cross-module analytics**<br>Enrollment, academic performance, subject results, and organizational unit rollups. | **Performance forecasting detail**<br>Modeled exam performance, supporting factors, and required human decision. |
-
-| Analytics detail | |
-| --- | --- |
-| [![Phronyx analytics detail](docs/screenshots/analytics-2.png)](docs/screenshots/analytics-2.png) | |
-| **Analytics drill-down**<br>Additional cross-module charts and organizational reporting views. | |
+| [![Phronyx analytics](docs/screenshots/analytics-1.png)](docs/screenshots/analytics-1.png) | |
+| **Cross-module analytics**<br>Enrollment, academic performance, subject results, and organizational unit rollups. | |
 
 ## Features
 
