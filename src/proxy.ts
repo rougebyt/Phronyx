@@ -41,8 +41,11 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   if (!user && !matchesRoute(pathname, PUBLIC_ROUTES)) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
     const signInUrl = new URL('/sign-in', request.url)
-    signInUrl.searchParams.set('redirectTo', pathname)
+    if (pathname !== '/') signInUrl.searchParams.set('redirectTo', pathname + request.nextUrl.search)
     return NextResponse.redirect(signInUrl)
   }
 
@@ -71,6 +74,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

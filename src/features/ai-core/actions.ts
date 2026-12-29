@@ -42,41 +42,14 @@ export async function submitDecisionAction(
 
   const auth = await requireAuthorizedCapability('governance:decide')
   if (auth.error !== null) return { error: auth.error, success: false }
-  const supabase = auth.supabase
-  const user = { id: auth.userId }
+  const { error } = await auth.supabase.rpc('decide_recommendations', {
+    p_ids: [recommendation_id],
+    p_decision: decision,
+    p_justification: justification,
+    p_override_reason: override_reason || undefined,
+  })
 
-  // Check recommendation exists and is pending
-  const { data: reco } = await supabase
-    .from('ai_recommendations')
-    .select('id, status')
-    .eq('id', recommendation_id)
-    .single()
-
-  if (!reco) return { error: 'Recommendation not found', success: false }
-  if (reco.status !== 'pending_review') {
-    return { error: 'This recommendation has already been resolved', success: false }
-  }
-
-  // Write immutable decision log
-  const { error: logError } = await supabase
-    .from('ai_decision_logs')
-    .insert({
-      recommendation_id,
-      decided_by:     user.id,
-      decision,
-      justification,
-      override_reason: override_reason ?? null,
-    })
-
-  if (logError) return { error: `Failed to log decision: ${logError.message}`, success: false }
-
-  // Update recommendation status
-  const { error: updateError } = await supabase
-    .from('ai_recommendations')
-    .update({ status: decision })
-    .eq('id', recommendation_id)
-
-  if (updateError) return { error: `Failed to update status: ${updateError.message}`, success: false }
+  if (error) return { error: `Failed to record decision: ${error.message}`, success: false }
 
   revalidatePath('/ai')
   revalidatePath(`/ai/${recommendation_id}`)

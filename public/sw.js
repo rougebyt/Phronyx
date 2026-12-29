@@ -1,7 +1,7 @@
 // Education Platform Service Worker
 // Handles offline attendance submission queue
 
-const CACHE_NAME = 'education-platform-v2'
+const CACHE_NAME = 'education-platform-v3'
 const OFFLINE_QUEUE_DB = 'education-offline-queue'
 const OFFLINE_QUEUE_STORE = 'attendance-queue'
 
@@ -117,73 +117,42 @@ self.addEventListener('sync', (event) => {
 
 async function openQueueDB() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(OFFLINE_QUEUE_DB, 1)
+    const request = indexedDB.open(OFFLINE_QUEUE_DB, 2)
     request.onupgradeneeded = (event) => {
       const db = event.target.result
-      if (!db.objectStoreNames.contains(OFFLINE_QUEUE_STORE)) {
-        db.createObjectStore(OFFLINE_QUEUE_STORE, { keyPath: 'id', autoIncrement: true })
-      }
+      if (db.objectStoreNames.contains(OFFLINE_QUEUE_STORE)) db.deleteObjectStore(OFFLINE_QUEUE_STORE)
+      db.createObjectStore(OFFLINE_QUEUE_STORE, { keyPath: 'id', autoIncrement: true })
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
 }
 
-async function flushAttendanceQueue() {
-  const db = await openQueueDB()
-
-  return new Promise((resolve) => {
-    const tx = db.transaction(OFFLINE_QUEUE_STORE, 'readwrite')
-    const store = tx.objectStore(OFFLINE_QUEUE_STORE)
-    const request = store.getAll()
-
-    request.onsuccess = async () => {
-      const records = request.result
-      const supabaseUrl = self.__SUPABASE_URL__
-
-      for (const record of records) {
-        try {
-          const response = await fetch(`${supabaseUrl}/rest/v1/attendance_events`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'apikey': self.__SUPABASE_ANON_KEY__,
-              'Authorization': `Bearer ${record.token}`,
-              'Prefer': 'return=minimal',
-            },
-            body: JSON.stringify(record.payload),
-          })
-
-          if (response.ok) {
-            // Remove from queue after successful sync
-            const deleteTx = db.transaction(OFFLINE_QUEUE_STORE, 'readwrite')
-            deleteTx.objectStore(OFFLINE_QUEUE_STORE).delete(record.id)
-          }
-        } catch {
-          // Network still unavailable — keep in queue
-        }
-      }
-      resolve()
-    }
+function storeRequest(db, mode, fn) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_QUEUE_STORE, mode)
+    const request = fn(tx.objectStore(OFFLINE_QUEUE_STORE))
+    tx.oncomplete = () => resolve(request.result)
+    tx.onerror = () => reject(tx.error)
   })
 }
 
-// ── Message handler — receive queue items from app ────────────
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'QUEUE_ATTENDANCE') {
-    openQueueDB().then((db) => {
-      const tx = db.transaction(OFFLINE_QUEUE_STORE, 'readwrite')
-      tx.objectStore(OFFLINE_QUEUE_STORE).add(event.data.payload)
-    })
+async function flushAttendanceQueue() {
+  const db = await openQueueDB()
+  try {
+    const records = await storeRequest(db, 'readonly', (store) => store.getAll())
+    for (const record of records) {
+      // Same-origin request reuses the signed-in session cookie.
+      const response = await fetch('/api/attendance/sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record.payload),
+      })
+      if (!response.ok) return
+      await storeRequest(db, 'readwrite', (store) => store.delete(record.id))
+    }
+  } finally {
+    db.close()
   }
-
-  if (event.data?.type === 'GET_QUEUE_COUNT') {
-    openQueueDB().then((db) => {
-      const tx = db.transaction(OFFLINE_QUEUE_STORE, 'readonly')
-      const request = tx.objectStore(OFFLINE_QUEUE_STORE).count()
-      request.onsuccess = () => {
-        event.source?.postMessage({ type: 'QUEUE_COUNT', count: request.result })
-      }
-    })
-  }
-})
+}

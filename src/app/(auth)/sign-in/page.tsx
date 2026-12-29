@@ -10,7 +10,14 @@ const initialState: AuthActionState = { error: null, success: false }
 export default function SignInPage() {
   const formRef = useRef<HTMLFormElement>(null)
 
-  const [state, formAction, isPending] = useActionState(signInAction, initialState)
+  const [state, formAction, isPending] = useActionState(
+    (prev: AuthActionState, formData: FormData) => {
+      const redirectTo = new URLSearchParams(window.location.search).get('redirectTo')
+      if (redirectTo) formData.set('redirectTo', redirectTo)
+      return signInAction(prev, formData)
+    },
+    initialState
+  )
 
   useEffect(() => {
     if (state.error) {

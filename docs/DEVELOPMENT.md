@@ -34,6 +34,7 @@ Use `--reset-demo` only when demo records should be removed. It is not intended 
 
 ```bash
 npm run lint
+npm test
 npm run build
 python3 -m py_compile ml/notebooks/*.py
 ```

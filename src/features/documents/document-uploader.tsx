@@ -1,19 +1,41 @@
 'use client'
 
-import { useActionState, useEffect, useRef } from 'react'
-import { uploadDocumentAction, type DocumentUploadState } from './actions'
+import { useRef, useState, type FormEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import { ALLOWED_DOCUMENT_TYPES, DOCUMENT_BUCKET, MAX_DOCUMENT_SIZE } from './constants'
 
-const initial: DocumentUploadState = { error: null, success: false }
+type UploadState = { error: string | null; success: boolean; filename?: string }
 
 export function DocumentUploader({ school_id }: { school_id: string }) {
-  const [state, formAction, isPending] = useActionState(uploadDocumentAction, initial)
+  const router = useRouter()
+  const [state, setState] = useState<UploadState>({ error: null, success: false })
+  const [isPending, setIsPending] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (state.success && fileRef.current) {
-      fileRef.current.value = ''
+  // Upload straight to Storage so files bypass the serverless request body limit.
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const file = fileRef.current?.files?.[0]
+    const fail = (error: string) => setState({ error, success: false })
+    if (!file || file.size === 0) return fail('No file selected')
+    if (file.size > MAX_DOCUMENT_SIZE) return fail('File too large - maximum 10MB')
+    if (!ALLOWED_DOCUMENT_TYPES.includes(file.type)) {
+      return fail('File type not allowed. Accepted: PDF, images, Excel, Word, CSV')
     }
-  }, [state.success, state.filename])
+
+    const sanitized = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.{2,}/g, '.')
+    setIsPending(true)
+    const { error } = await createClient().storage
+      .from(DOCUMENT_BUCKET)
+      .upload(`schools/${school_id}/${Date.now()}_${sanitized}`, file, { contentType: file.type, upsert: false })
+    setIsPending(false)
+    if (error) return fail(`Upload failed: ${error.message}`)
+
+    if (fileRef.current) fileRef.current.value = ''
+    setState({ error: null, success: true, filename: sanitized })
+    router.refresh()
+  }
 
   return (
     <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5 space-y-4">
@@ -35,12 +57,12 @@ export function DocumentUploader({ school_id }: { school_id: string }) {
         </div>
       )}
 
-      <form action={formAction} className="flex items-center gap-3">
-        <input type="hidden" name="school_id" value={school_id} />
+      <form onSubmit={handleSubmit} className="flex items-center gap-3">
         <input
           ref={fileRef}
           type="file"
           name="file"
+          aria-label="Document file"
           accept=".pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.csv,.doc,.docx"
           className="flex-1 text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-white/10 file:bg-white/5 file:text-slate-300 file:text-xs file:font-medium hover:file:bg-white/10 file:transition-colors cursor-pointer"
         />

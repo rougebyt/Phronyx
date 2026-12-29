@@ -1,5 +1,6 @@
 'use client'
 
+import { ModalPanel } from '@/components/shared/modal-panel'
 import { useActionState, useState, useTransition } from 'react'
 import {
   createManagedUserAction,
@@ -88,6 +89,7 @@ export function UserManagement({
   const [editingUser, setEditingUser] = useState<ManagedUserRow | null>(null)
   const [resettingUser, setResettingUser] = useState<ManagedUserRow | null>(null)
   const [isToggling, startToggle] = useTransition()
+  const [toggleError, setToggleError] = useState<{ id: string; message: string } | null>(null)
 
   // Controlled state so failed validation never erases typed user inputs
   const [fullName, setFullName] = useState('')
@@ -290,11 +292,17 @@ export function UserManagement({
                           <button
                             type="button"
                             disabled={isToggling}
-                            onClick={() => startToggle(() => toggleUserActiveAction(u.id, !u.is_active))}
+                            onClick={() => startToggle(async () => {
+                              const result = await toggleUserActiveAction(u.id, !u.is_active)
+                              setToggleError(result.error ? { id: u.id, message: result.error } : null)
+                            })}
                             className="text-xs text-slate-400 hover:text-white disabled:opacity-40 transition-colors"
                           >
                             {u.is_active ? 'Disable' : 'Enable'}
                           </button>
+                          {toggleError?.id === u.id && (
+                            <span role="alert" className="text-xs text-red-400">{toggleError.message}</span>
+                          )}
                         </div>
                       )}
                     </td>
@@ -309,7 +317,7 @@ export function UserManagement({
       {/* Create User Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <ModalPanel label="Create User Account" onClose={() => setCreateOpen(false)} className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Create User Account</h3>
@@ -317,7 +325,7 @@ export function UserManagement({
                   User will be required to change their temporary password on first login
                 </p>
               </div>
-              <button type="button" onClick={() => setCreateOpen(false)} className="text-slate-500 hover:text-white p-1">
+              <button type="button" aria-label="Close" onClick={() => setCreateOpen(false)} className="text-slate-500 hover:text-white p-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
                   <path d="M18 6L6 18M6 6l12 12"/>
                 </svg>
@@ -472,20 +480,20 @@ export function UserManagement({
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
 
       {/* Edit Role, Scope & Custom Rights Modal */}
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <ModalPanel label="Edit Role, Scope & Permissions" onClose={() => setEditingUser(null)} className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Edit Role, Scope &amp; Permissions</h3>
                 <p className="text-slate-500 text-xs mt-0.5">{editingUser.full_name} ({editingUser.email})</p>
               </div>
-              <button type="button" onClick={() => setEditingUser(null)} className="text-slate-500 hover:text-white p-1">
+              <button type="button" aria-label="Close" onClick={() => setEditingUser(null)} className="text-slate-500 hover:text-white p-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
                   <path d="M18 6L6 18M6 6l12 12"/>
                 </svg>
@@ -560,14 +568,14 @@ export function UserManagement({
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
 
       {/* Admin Reset Password Modal */}
       {resettingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5">
+          <ModalPanel label="Reset User Password" onClose={() => setResettingUser(null)} className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Reset User Password</h3>
@@ -575,7 +583,7 @@ export function UserManagement({
                   Sets a temporary password and requires {resettingUser.full_name} to choose a new one on next login
                 </p>
               </div>
-              <button type="button" onClick={() => setResettingUser(null)} className="text-slate-500 hover:text-white p-1">
+              <button type="button" aria-label="Close" onClick={() => setResettingUser(null)} className="text-slate-500 hover:text-white p-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
                   <path d="M18 6L6 18M6 6l12 12"/>
                 </svg>
@@ -645,7 +653,7 @@ export function UserManagement({
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
     </section>

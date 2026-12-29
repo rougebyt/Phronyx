@@ -1,3 +1,4 @@
+import { getDaysBeforeAnchor } from '@/lib/data-anchor'
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
 import { sanitizeSearchTerm } from '@/lib/search-filter'
@@ -101,15 +102,14 @@ export async function getStudentById(id: string) {
 export async function getStudentAttendanceSummary(student_id: string) {
   const supabase = await createClient()
 
-  const thirtyDaysAgo = new Date()
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+  const since = await getDaysBeforeAnchor(30)
 
   const { data, error } = await supabase
     .from('attendance_events')
     .select('status, event_date')
     .eq('student_id', student_id)
     .eq('data_mode', DATA_MODE)
-    .gte('event_date', thirtyDaysAgo.toISOString().split('T')[0]!)
+    .gte('event_date', since)
     .order('event_date', { ascending: false })
 
   if (error) throw new Error(error.message)
@@ -119,7 +119,8 @@ export async function getStudentAttendanceSummary(student_id: string) {
   const present = events.filter((e) => e.status === 'present').length
   const absent = events.filter((e) => e.status === 'absent').length
   const late = events.filter((e) => e.status === 'late').length
-  const rate = total > 0 ? present / total : null
+  const counted = present + absent + late
+  const rate = counted > 0 ? (present + late) / counted : null
 
   // Consecutive absences from most recent
   let consecutiveAbsences = 0
@@ -159,7 +160,7 @@ export async function getStudentAcademicSummary(student_id: string) {
 
   return {
     outcomes,
-    average_score: avg ? Math.round(avg * 10) / 10 : null,
+    average_score: avg !== null ? Math.round(avg * 10) / 10 : null,
     failing_subjects: failing,
     total_exams: outcomes.length,
   }

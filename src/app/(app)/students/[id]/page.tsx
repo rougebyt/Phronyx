@@ -1,3 +1,4 @@
+import { requireUuid } from '@/lib/route-id'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
@@ -6,7 +7,7 @@ import {
   getStudentAcademicSummary,
   getStudentEnrollmentHistory,
 } from '@/features/students/queries'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { EditStudentModal } from '@/features/students/edit-student-modal'
 import { RecordOutcomeModal } from '@/features/students/record-outcome-modal'
 import { enforcePageCapability } from '@/lib/auth/permissions'
@@ -57,7 +58,7 @@ function StatCard({ label, value, sub, highlight }: {
 }
 
 export default async function StudentDetailPage({ params }: StudentDetailPageProps) {
-  const { id } = await params
+  const id = requireUuid((await params).id)
 
   const { capabilities } = await enforcePageCapability('students:view')
   const canEdit = hasCapability(capabilities, 'students:write')
@@ -65,10 +66,10 @@ export default async function StudentDetailPage({ params }: StudentDetailPagePro
 
   const [student, attendance, academic, enrollmentHistory, schools] = await Promise.all([
     getStudentById(id).catch(() => null),
-    getStudentAttendanceSummary(id).catch(() => null),
-    getStudentAcademicSummary(id).catch(() => null),
-    getStudentEnrollmentHistory(id).catch(() => []),
-    canEdit ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
+    getStudentAttendanceSummary(id),
+    getStudentAcademicSummary(id),
+    getStudentEnrollmentHistory(id),
+    canEdit ? getActiveSchoolOptions() : Promise.resolve([]),
   ])
 
   if (!student) notFound()

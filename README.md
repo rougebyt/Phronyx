@@ -2,7 +2,7 @@
 
 Phronyx is an AI-supported education intelligence platform for managing data and turning it into explainable, governed decisions. Built with Next.js and Supabase, it combines configurable multi-branch organizational hierarchies, delegated scoped roles, and operational modules for schools, teachers, students, attendance, inventory, and documents.
 
-Its AI capabilities include dropout-risk and school-performance analysis, equity-gap detection, teacher-demand forecasting, resource-allocation guidance, SHAP-based explanations, policy simulation, and ML model drift monitoring. Recommendations are advisory, require human review, and are not guaranteed outcomes or authoritative decisions.
+Its decision-support capabilities include dropout-risk and school-performance models, rule-based equity, teacher-demand, and resource-allocation indexes, factor explanations, policy simulation, and model drift monitoring. Recommendations are advisory, require human review, and are not guaranteed outcomes or authoritative decisions.
 
 Synthetic demo data is clearly separated from operational data.
 
@@ -23,8 +23,8 @@ flowchart LR
 
   subgraph ML["Offline Python ML Pipeline"]
     Gen["generate.py (Synthetic Seeder)"]
-    Train["train_all.py (XGBoost / LightGBM / RF)"]
-    Infer["run_inference.py (SHAP + PSI Drift)"]
+    Train["train_all.py (XGBoost / Linear / Rules)"]
+    Infer["run_inference.py (Scores + PSI Drift)"]
   end
 
   UI --> SA
@@ -47,7 +47,7 @@ flowchart LR
 | School performance insight | Policy simulation |
 | --- | --- |
 | [![School performance AI insight](docs/screenshots/ai-insight-school-performance.png)](docs/screenshots/ai-insight-school-performance.png) | [![Policy simulation](docs/screenshots/policy-simulation.png)](docs/screenshots/policy-simulation.png) |
-| **School performance forecast**<br>Projected performance, top decision factors, and human-review decisions. | **Policy simulation**<br>Compare intervention scenarios and projected school outcomes before allocation. |
+| **School performance estimate**<br>Projected performance, top decision factors, and human-review decisions. | **Policy simulation**<br>Compare intervention scenarios and projected school outcomes before allocation. |
 
 | Analytics | |
 | --- | --- |
@@ -60,9 +60,9 @@ flowchart LR
 - Organization-, unit-, and institution-scoped authorization
 - School, teacher, student, attendance, inventory, and document management (create, update, transfer, and upload/download flows)
 - Interactive Recharts dashboards (30-day attendance trend, risk bands, grade/gender breakdown, subject performance, and hierarchical unit rollups)
-- AI recommendations with completeness-based confidence scores, estimated score bands, data-quality scoring, and SHAP explanations
+- AI recommendations with data-completeness scores, estimated score bands, data-quality scoring, and factor explanations
 - Human approval, override, dismissal, and trigger-enforced immutable decision audit history
-- SHAP-adjusted heuristic policy simulation, feature drift (PSI) logging, and ML model monitoring
+- Policy simulation from offline-precomputed model projections, feature drift (PSI) logging, and ML model monitoring
 - Admin-provisioned user, role policy template, and per-account permission management in Users & Access (`/access`)
 - Strictly isolated Demo and Operational data modes (app filters + restrictive PostgreSQL RLS)
 - Supabase authentication, tenant/subtree Row Level Security, and capability-gated Storage policies
@@ -72,8 +72,7 @@ flowchart LR
 - Next.js 16 App Router, React 19, TypeScript
 - Tailwind CSS 4 and Recharts
 - Supabase Auth, Postgres, RLS, Storage
-- TanStack Query
-- Python, scikit-learn, XGBoost, LightGBM, SHAP, NumPy, Pandas, joblib
+- Python, scikit-learn, XGBoost, NumPy, Pandas, joblib
 
 ## Repository Layout
 
@@ -210,6 +209,7 @@ In `ml/hierarchy.local.json`, set:
 - `"organization"`: Top-level tenant name (for example `"Example Education Network"` or `"Regional Education Bureau"`).
 - `"organization_code"`: Keep a `demo-*` prefix (such as `"demo-example"`) so `--reset-demo` can identify and clean up demo tenants safely.
 - `"levels"`: Ordered top-to-bottom (`Level 1` is created as a single root unit, and deeper levels fan out child units down to schools).
+- `"locale"` (optional): Faker locale for generated names, defaulting to `en_US`.
 
 Generate demo schools, teachers, students, attendance, outcomes, inventory, and quality scores.
 
@@ -233,10 +233,10 @@ The reset option runs preflight safety checks via a transactional database RPC (
 
 > ```bash
 > .venv/bin/python ml/notebooks/train_all.py
-> .venv/bin/python ml/notebooks/run_inference.py --model equity_gap_analyzer --dry-run
+> .venv/bin/python ml/notebooks/run_inference.py
 > ```
 
-You can also refresh `mv_school_aggregate_features`, then re-assign any test users in **Users & Access** (`/access`).
+Re-assign any test users in **Users & Access** (`/access`) afterwards.
 
 ## ML Workflows
 
@@ -248,9 +248,9 @@ Train all available demo models using the same environment.
 > .venv/bin/python ml/notebooks/train_all.py
 > ```
 
-Training writes `.joblib` models and paired metadata JSON files to `ml/artifacts/`. These generated files are not committed, so a fresh checkout needs model training before inference. Training also registers each model and its local artifact path in Supabase.
+Training writes `.joblib` models and paired metadata JSON files to `ml/artifacts/`. These generated files are not committed, so a fresh checkout needs model training before inference. Training also registers each model and its repository-relative artifact path in Supabase.
 
-Run inference from an environment where the registered model artifact paths are available.
+Run inference from a checkout that has those artifacts.
 
 **Run a dry inference check**
 
@@ -270,7 +270,8 @@ The public template can be deployed to Vercel with the following separation:
 
 - Vercel hosts the Next.js application.
 - Supabase hosts authentication, Postgres, RLS, and Storage.
-- Generated model files are ignored by Git. Make them available to the environment running inference; the registered artifact paths must resolve there.
+- Generated model files are ignored by Git. Keep `ml/artifacts/` in the checkout that runs inference.
+- Apply new migrations with `supabase db push` before deploying the app, then rerun training and inference.
 - Python training and offline inference should run locally or in a worker/CI environment, not in Vercel request handlers.
 - Real data and organization-specific model artifacts should stay in a private repository or private object storage.
 
@@ -302,7 +303,7 @@ Never commit `.env.local`, service-role keys, database dumps, personal records, 
 
 ## Known Limitations
 
-- Demo policy simulations extrapolate from synthetic training relationships and may predict unrealistic saturation, such as 100% outcomes after sufficiently large interventions. Real-world resource effects can have diminishing returns, and production decisions should use representative validated data and domain review.
+- Policy simulations combine one-input-at-a-time projections from the stored models. They reflect associations in the training data and should be reviewed by domain experts.
 - Model ownership and synthetic baseline workflows: `model_registry`, `model_drift_logs`, and `model_metrics` support nullable `organization_id` tenant ownership (`organization_id IS NULL` for shared deployment-wide baseline models; non-null `organization_id` for organization-isolated operational models). The 5 bundled `ml/notebooks/train_*.py` workflows register deployment-wide baseline models (`organization_id IS NULL`); multi-tenant operational deployments requiring per-tenant models or private monitoring must populate `model_registry.organization_id` and isolate model artifacts per organization.
 - The baseline migration reconstructs the application contract; it cannot prove the original hosted Supabase policies or historical data.
 - Deeper custom reporting and automated background ML scheduling remain deployment-dependent.

@@ -1,3 +1,5 @@
+import { fetchAllRows } from '@/lib/supabase/paginate'
+import { DATA_MODE } from '@/config/data-mode'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -49,7 +51,7 @@ export async function getOwnScopeLabels(profile: {
       ? supabase.from('organizations').select('name').eq('id', profile.organization_id).maybeSingle()
       : Promise.resolve({ data: null }),
     profile.unit_id
-      ? supabase.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code')
+      ? fetchAllRows((from, to) => supabase.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code').order('id').range(from, to)).then((data) => ({ data }))
       : Promise.resolve({ data: [] }),
     profile.school_id
       ? supabase.from('schools').select('name').eq('id', profile.school_id).maybeSingle()
@@ -69,31 +71,32 @@ export async function getOwnScopeLabels(profile: {
   }
 }
 
+async function listAuthEmails(supabaseAdmin: ReturnType<typeof createAdminClient>) {
+  const emails = new Map<string, string | null>()
+  const perPage = 1000
+  for (let page = 1; ; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage })
+    if (error) throw new Error(error.message)
+    for (const user of data.users) emails.set(user.id, user.email ?? null)
+    if (data.users.length < perPage) return emails
+  }
+}
+
 export async function getSettingsAdminData(
   caller: ScopeActor,
   callerCapabilities: readonly Capability[] = []
 ) {
   const supabaseAdmin = createAdminClient()
 
-  const [orgsRes, levelsRes, unitsRes, schoolsRes, templatesRes] = await Promise.all([
-    supabaseAdmin.from('organizations').select('id, name, code').eq('is_active', true).order('name'),
-    supabaseAdmin.from('organizational_levels').select('id, organization_id, name, label, sort_order').eq('is_active', true).order('sort_order'),
-    supabaseAdmin.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code, is_active').eq('is_active', true),
-    supabaseAdmin.from('schools').select('id, name, unit_id').eq('operational_status', 'active').order('name'),
-    supabaseAdmin.from('organization_role_templates').select('organization_id, role, capabilities'),
+  const [orgs, levelRows, unitRows, schools, rawTemplates] = await Promise.all([
+    fetchAllRows((from, to) => supabaseAdmin.from('organizations').select('id, name, code').eq('is_active', true).order('name').order('id').range(from, to)),
+    fetchAllRows((from, to) => supabaseAdmin.from('organizational_levels').select('id, organization_id, name, label, sort_order').eq('is_active', true).order('sort_order').order('id').range(from, to)),
+    fetchAllRows((from, to) => supabaseAdmin.from('organizational_units').select('id, organization_id, parent_unit_id, level_id, name, code, is_active').eq('is_active', true).order('id').range(from, to)),
+    fetchAllRows((from, to) => supabaseAdmin.from('schools').select('id, name, unit_id').eq('operational_status', 'active').eq('data_mode', DATA_MODE).order('name').order('id').range(from, to)),
+    fetchAllRows((from, to) => supabaseAdmin.from('organization_role_templates').select('organization_id, role, capabilities').order('id').range(from, to)),
   ])
-
-  const orgs = (orgsRes.data ?? []) as Array<{ id: string; name: string; code: string | null }>
-  const levels = (levelsRes.data ?? []) as HierarchyLevelNode[]
-  const units = (unitsRes.data ?? []) as HierarchyUnitNode[]
-  const schools = (schoolsRes.data ?? []) as Array<{ id: string; name: string; unit_id: string }>
-  const rawTemplates = templatesRes.error
-    ? []
-    : ((templatesRes.data ?? []) as Array<{
-        organization_id: string
-        role: UserRole
-        capabilities: string[]
-      }>)
+  const levels = levelRows as HierarchyLevelNode[]
+  const units = unitRows as HierarchyUnitNode[]
 
   const unitById = new Map(units.map((u) => [u.id, u]))
   const orgMap = new Map(orgs.map((o) => [o.id, o.name]))
@@ -152,13 +155,14 @@ export async function getSettingsAdminData(
 
   let managedUsers: ManagedUserRow[] = []
   if (hasCapability(callerCapabilities, 'users:manage')) {
-    const [profilesRes, authUsersRes] = await Promise.all([
-      supabaseAdmin.from('user_profiles').select('*').order('created_at', { ascending: false }),
-      supabaseAdmin.auth.admin.listUsers({ perPage: 500 }),
+    const [profiles, emailMap] = await Promise.all([
+      fetchAllRows((from, to) =>
+        supabaseAdmin.from('user_profiles').select('*').order('created_at', { ascending: false }).order('id').range(from, to)
+      ),
+      listAuthEmails(supabaseAdmin),
     ])
 
-    const emailMap = new Map((authUsersRes.data?.users ?? []).map((u) => [u.id, u.email ?? null]))
-    managedUsers = ((profilesRes.data ?? []) as UserProfile[])
+    managedUsers = (profiles as UserProfile[])
       .filter((p) =>
         isUserWithinCallerSubtree(
           caller,

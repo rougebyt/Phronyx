@@ -1,5 +1,6 @@
 'use client'
 
+import { ModalPanel } from '@/components/shared/modal-panel'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { createStudentAction, type CreateStudentState } from './actions'
 
@@ -22,11 +23,11 @@ export function AddStudentModal({
   const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
-    if (!state.success || !open) return undefined
+    if (!state.success) return undefined
     formRef.current?.reset()
     const timer = setTimeout(() => setOpen(false), 0)
     return () => clearTimeout(timer)
-  }, [state.success, open])
+  }, [state])
 
   return (
     <>
@@ -43,7 +44,7 @@ export function AddStudentModal({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <ModalPanel label="Enroll Student" onClose={() => setOpen(false)} className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Enroll Student</h3>
@@ -51,7 +52,7 @@ export function AddStudentModal({
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                aria-label="Close" onClick={() => setOpen(false)}
                 className="text-slate-500 hover:text-white p-1 rounded-lg transition-colors"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
@@ -148,7 +149,7 @@ export function AddStudentModal({
                     name="birth_year"
                     type="number"
                     min={1995}
-                    max={2025}
+                    max={new Date().getFullYear()}
                     placeholder="e.g. 2014"
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-blue-500/50"
                   />
@@ -159,7 +160,7 @@ export function AddStudentModal({
                   <input
                     name="distance_to_school_km"
                     type="number"
-                    step="0.1"
+                    step="any"
                     min={0}
                     max={200}
                     placeholder="e.g. 2.5"
@@ -185,7 +186,7 @@ export function AddStudentModal({
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
     </>

@@ -6,11 +6,9 @@ import { getDashboardOverviewData } from '@/features/dashboard/queries'
 import { DashboardCharts } from '@/features/dashboard/dashboard-charts'
 
 export default async function DashboardPage() {
-  const [session, overview] = await Promise.all([
-    getCallerAuthSession(),
-    getDashboardOverviewData(),
-  ])
+  const session = await getCallerAuthSession()
   const capabilities = session?.capabilities ?? []
+  const overview = await getDashboardOverviewData(capabilities)
   const canSeeSchools = hasCapability(capabilities, 'schools:view')
   const canSeeTeachers = hasCapability(capabilities, 'teachers:view')
   const canSeeStudents = hasCapability(capabilities, 'students:view')
@@ -79,7 +77,7 @@ export default async function DashboardPage() {
             </svg>
           ),
           color: 'amber',
-          sub: 'Awaiting human decision',
+          sub: 'Watch and urgent items awaiting review',
         }]
       : []),
   ]
@@ -140,6 +138,7 @@ export default async function DashboardPage() {
 
       {/* Bottom grid: Staffing Watchlist + Infrastructure & Governance */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {canSeeSchools && (
         <div className="lg:col-span-2 rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -189,8 +188,10 @@ export default async function DashboardPage() {
             </div>
           )}
         </div>
+        )}
 
         <div className="space-y-4">
+          {canSeeSchools && (
           <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
             <h3 className="text-white font-semibold text-sm">Infrastructure Coverage</h3>
             <div className="space-y-3">
@@ -214,6 +215,7 @@ export default async function DashboardPage() {
               ))}
             </div>
           </div>
+          )}
 
           {canSeeGovernance && (
           <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-3">

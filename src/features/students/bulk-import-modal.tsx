@@ -1,5 +1,6 @@
 'use client'
 
+import { ModalPanel } from '@/components/shared/modal-panel'
 import { useActionState, useEffect, useState } from 'react'
 import { bulkImportStudentsAction, type BulkImportState } from './actions'
 
@@ -26,13 +27,13 @@ export function BulkImportStudentsModal({
   const [state, formAction, isPending] = useActionState(bulkImportStudentsAction, initialState)
 
   useEffect(() => {
-    if (!state.success || !open) return undefined
+    if (!state.success) return undefined
     const timer = setTimeout(() => {
       setCsvText('')
       setOpen(false)
     }, 800)
     return () => clearTimeout(timer)
-  }, [state.success, open])
+  }, [state])
 
   async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -56,7 +57,7 @@ export function BulkImportStudentsModal({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <ModalPanel label="Bulk Import Students (CSV)" onClose={() => setOpen(false)} className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Bulk Import Students (CSV)</h3>
@@ -64,7 +65,7 @@ export function BulkImportStudentsModal({
                   Columns: full_name, grade_level (1-12), gender, birth_year, distance_to_school_km
                 </p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} className="text-slate-500 hover:text-white p-1">
+              <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-slate-500 hover:text-white p-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
                   <path d="M18 6L6 18M6 6l12 12"/>
                 </svg>
@@ -157,7 +158,7 @@ export function BulkImportStudentsModal({
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
     </>

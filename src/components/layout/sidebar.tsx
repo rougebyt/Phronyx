@@ -20,6 +20,7 @@ const NAV_LABELS: Record<string, string> = {
   simulation: 'Policy Simulation',
   governance: 'Governance',
   monitoring: 'AI Monitoring',
+  access:     'Users & Access',
   settings:   'Settings',
 }
 
@@ -144,7 +145,14 @@ export function Sidebar({
                   <p className="text-slate-500 text-[10px] truncate">{ROLE_LABELS[role]}</p>
                 </div>
               </div>
-              <form action={signOutAction}>
+              <form
+                action={signOutAction}
+                onSubmit={() => {
+                  if ('caches' in window) {
+                    caches.keys().then((keys) => keys.forEach((key) => caches.delete(key))).catch(() => {})
+                  }
+                }}
+              >
                 <button type="submit" className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/5 transition-all duration-150 text-sm">
                   {icons.logout}
                   <span>Sign out</span>

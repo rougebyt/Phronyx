@@ -17,17 +17,20 @@ from supabase import create_client
 
 SEED = 42
 SCALE_CONFIG = {
-    "small": {"units_per_parent": 3, "schools_per_leaf": 2, "students_per_school": (60, 180)},
-    "medium": {"units_per_parent": 4, "schools_per_leaf": 3, "students_per_school": (90, 240)},
-    "large": {"units_per_parent": 5, "schools_per_leaf": 5, "students_per_school": (120, 300)},
+    "small": {"units_per_parent": 3, "schools_per_leaf": 2, "students_per_school": (50, 120)},
+    "medium": {"units_per_parent": 4, "schools_per_leaf": 3, "students_per_school": (70, 160)},
+    "large": {"units_per_parent": 5, "schools_per_leaf": 5, "students_per_school": (100, 220)},
 }
+GRADE_RANGES = {"primary": (1, 6), "secondary": (7, 10), "preparatory": (11, 12)}
+ATTENDANCE_DAYS = 40
+DROPOUT_WINDOW = 10
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parents[2] / ".env.local", override=False)
 
 
 def batch_insert(client, table: str, rows: list[dict]) -> None:
-    for index in range(0, len(rows), 500):
-        client.table(table).insert(rows[index:index + 500]).execute()
+    for index in range(0, len(rows), 1000):
+        client.table(table).insert(rows[index:index + 1000]).execute()
 
 
 def load_hierarchy(path: str) -> dict:
@@ -94,7 +97,15 @@ def reset_demo(client) -> None:
         raise SystemExit(f"Demo reset aborted without modifying records: {exc}") from exc
 
 
-def recent_school_days(today: date, count: int = 12) -> list[str]:
+def person_name(fake, gender: str) -> str:
+    if gender == "male":
+        return fake.name_male()
+    if gender == "female":
+        return fake.name_female()
+    return fake.name()
+
+
+def recent_school_days(today: date, count: int = ATTENDANCE_DAYS) -> list[str]:
     days: list[str] = []
     cursor = today - timedelta(days=1)
     while len(days) < count:
@@ -107,14 +118,14 @@ def recent_school_days(today: date, count: int = 12) -> list[str]:
 def generate(client, scale: str, hierarchy_path: str) -> None:
     random.seed(SEED)
     np.random.seed(SEED)
-    fake = Faker()
-    Faker.seed(SEED)
     cfg = SCALE_CONFIG[scale]
     hierarchy = load_hierarchy(hierarchy_path)
+    fake = Faker(hierarchy.get("locale", "en_US"))
+    Faker.seed(SEED)
     organization, _, leaf_units = seed_hierarchy(client, hierarchy, scale)
 
     today = date.today()
-    attendance_dates = recent_school_days(today, count=12)
+    attendance_dates = recent_school_days(today)
     current_term_number = (today.month - 1) // 4 + 1
     current_term = f"{today.year}-T{current_term_number}"
     previous_term = (
@@ -133,27 +144,26 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
             school_id = str(uuid.uuid4())
             # Mix well-resourced and under-resourced school profiles
             deprivation = random.uniform(0.05, 0.90)
-            has_elec = deprivation < 0.72
-            has_water = deprivation < 0.65
-            has_latrine = deprivation < 0.85
+            has_elec = random.random() > deprivation * 0.8
+            has_water = random.random() > deprivation * 0.7
+            has_latrine = random.random() > deprivation * 0.4
 
             student_count = random.randint(*cfg["students_per_school"])
             # Teacher count ranges from constrained (~38:1) to well-staffed (~12:1)
-            target_ratio = random.uniform(12.0, 42.0) if deprivation > 0.45 else random.uniform(11.0, 26.0)
-            teacher_count = max(3, min(22, round(student_count / target_ratio)))
+            target_ratio = float(np.clip(14 + deprivation * 26 + random.gauss(0, 6), 10, 50))
+            teacher_count = max(2, round(student_count / target_ratio))
 
-            textbook_delivery = random.randint(max(30, int(student_count * 0.3)), int(student_count * 2.2))
-            textbook_issued = random.randint(
-                int(textbook_delivery * 0.25),
-                max(10, int(textbook_delivery * (0.95 if deprivation > 0.6 else 0.55))),
-            )
+            coverage = float(np.clip(1.3 - deprivation * 1.1 + random.gauss(0, 0.25), 0.05, 1.6))
+            textbook_delivery = max(20, int(student_count * (coverage + 0.4)))
+            textbook_issued = textbook_delivery - int(student_count * coverage)
+            school_type = ["primary", "secondary", "primary", "secondary", "preparatory"][len(schools) % 5]
 
             school_row = {
                 "id": school_id,
                 "unit_id": unit_id,
                 "name": f"Fictional Institution {unit_index + 1:02d}-{school_index + 1:02d}",
                 "alternate_name": None if random.random() < 0.4 else f"Campus {unit_index + 1}-{school_index + 1}",
-                "school_type": random.choice(["primary", "secondary", "preparatory"]),
+                "school_type": school_type,
                 "operational_status": "active",
                 "emis_code": f"DEMO-{school_id[:8].upper()}",
                 "established_year": random.randint(1965, 2021),
@@ -168,8 +178,12 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                 "deprivation": deprivation,
                 "student_count": student_count,
                 "teacher_count": teacher_count,
-                "has_electricity": has_elec,
-                "has_water": has_water,
+                "ratio": student_count / teacher_count,
+                "coverage": coverage,
+                "facilities": (has_elec + has_water + has_latrine) / 3,
+                "attendance": float(np.clip(0.95 - deprivation * 0.12 + random.gauss(0, 0.04), 0.7, 0.98)),
+                "qualified": float(np.clip(0.95 - deprivation * 0.5 + random.gauss(0, 0.1), 0.3, 1.0)),
+                "missing_rate": float(np.clip(random.uniform(0.0, 0.08) + deprivation * 0.1, 0, 0.3)),
             }
 
             resource_events.extend([
@@ -205,14 +219,11 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                 },
             ])
 
-            missing_fields = []
-            if school_row["alternate_name"] is None:
-                missing_fields.append("alternate_name")
-            if not has_elec:
-                missing_fields.append("electricity_grid")
-            completeness = round(max(0.55, 1.0 - len(missing_fields) * 0.12 - deprivation * 0.15), 3)
-            freshness = round(random.uniform(0.78, 0.98), 3)
-            consistency = round(random.uniform(0.82, 0.99), 3)
+            missing_fields = ["alternate_name"] if school_row["alternate_name"] is None else []
+            completeness = round(1.0 - school_profiles[school_id]["missing_rate"] - 0.05 * len(missing_fields), 3)
+            staleness = random.randint(1, 14)
+            freshness = round(1.0 - staleness / 60, 3)
+            consistency = round(random.uniform(0.85, 1.0), 3)
             composite = round((completeness + freshness + consistency) / 3.0, 3)
 
             quality_scores.append({
@@ -223,7 +234,7 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                 "consistency_score": consistency,
                 "composite_score": composite,
                 "missing_fields": missing_fields,
-                "staleness_days": random.randint(1, 14),
+                "staleness_days": staleness,
                 "trigger": "ingestion",
                 "data_mode": "demo",
             })
@@ -243,16 +254,17 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
         profile = school_profiles[school["id"]]
         for _ in range(profile["teacher_count"]):
             teacher_id = str(uuid.uuid4())
+            teacher_gender = random.choices(["male", "female", "not_specified"], [48, 48, 4])[0]
             hire_date = (today - timedelta(days=random.randint(90, 1400))).isoformat()
             teachers.append({
                 "id": teacher_id,
                 "assigned_school_id": school["id"],
-                "full_name": fake.name(),
-                "gender": random.choice(["male", "female", "not_specified"]),
-                "qualification_level": random.choices(
-                    ["certificate", "diploma", "degree", "masters"],
-                    [15, 30, 40, 15],
-                )[0],
+                "full_name": person_name(fake, teacher_gender),
+                "gender": teacher_gender,
+                "qualification_level": (
+                    random.choices(["diploma", "degree", "masters"], [35, 50, 15])[0]
+                    if random.random() < profile["qualified"] else "certificate"
+                ),
                 "subject_specialization": random.choice(["Mathematics", "English", "Science", "Social Studies"]),
                 "employment_status": random.choices(["permanent", "contract", "volunteer"], [65, 25, 10])[0],
                 "years_of_experience": random.randint(1, 30),
@@ -267,38 +279,49 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                 "data_mode": "demo",
             })
 
+        low_grade, high_grade = GRADE_RANGES[school["school_type"]]
+        school_effect = (
+            (profile["attendance"] - 0.88) * 60
+            + (profile["coverage"] - 0.7) * 6
+            - (profile["ratio"] - 25) * 0.25
+            + (profile["qualified"] - 0.7) * 10
+            + (profile["facilities"] - 0.6) * 5
+        )
         for _ in range(profile["student_count"]):
             student_id = str(uuid.uuid4())
             gender = random.choices(["male", "female", "not_specified"], [47, 48, 5])[0]
-            grade_level = random.randint(1, 12)
-            distance_km = round(
-                random.uniform(0.3, 14.0 if profile["deprivation"] > 0.5 else 7.5), 2
-            )
+            grade_level = random.randint(low_grade, high_grade)
+            distance_km = round(min(15.0, random.expovariate(1 / (2.0 + profile["deprivation"] * 4)) + 0.2), 2)
+            ability = random.gauss(0, 12)
+            engagement = float(np.clip(
+                profile["attendance"] - 0.012 * distance_km + random.gauss(0, 0.07), 0.4, 0.99
+            ))
+            decline = max(0.0, random.gauss(0.02, 0.06))
+            base_score = 58 + school_effect + ability + (engagement - 0.85) * 30
 
-            # Latent student vulnerability drives attendance, grades, and dropout status coherently
-            risk_signal = (
-                0.35 * profile["deprivation"]
-                + 0.25 * min(distance_km / 12.0, 1.0)
-                + (0.12 if not profile["has_water"] and gender == "female" else 0.0)
-                + random.uniform(0.0, 0.45)
-            )
-            is_dropout = risk_signal > 0.72 and random.random() < 0.55
+            logit = -3.2 + (0.85 - engagement) * 9 + decline * 10 + (56 - base_score) * 0.04 + (distance_km - 3) * 0.12
+            is_dropout = random.random() < 1 / (1 + np.exp(-logit))
             if is_dropout:
                 status = "dropped_out"
+            elif grade_level == high_grade and random.random() < 0.1:
+                status = "graduated"
             else:
-                status = random.choices(["enrolled", "transferred_in", "graduated"], [91, 6, 3])[0]
+                status = random.choices(["enrolled", "transferred_in"], [94, 6])[0]
+            dropout_index = random.randint(1, DROPOUT_WINDOW) if is_dropout else 0
+            incomplete = random.random() < profile["missing_rate"]
 
-            enroll_date = "2024-09-01"
+            years_in_school = grade_level - low_grade + (0 if today.month >= 9 else 1)
+            enroll_date = date(today.year - years_in_school, 9, 1).isoformat()
             students.append({
                 "id": student_id,
                 "school_id": school["id"],
-                "full_name": fake.name(),
+                "full_name": person_name(fake, gender),
                 "gender": gender,
-                "birth_year": random.randint(2005, 2018),
+                "birth_year": today.year - (grade_level + 6) - random.choice([0, 0, 0, 1, 2]),
                 "grade_level": grade_level,
                 "enrollment_status": status,
                 "enrollment_date": enroll_date,
-                "distance_to_school_km": distance_km,
+                "distance_to_school_km": None if incomplete else distance_km,
                 "data_mode": "demo",
             })
 
@@ -315,22 +338,27 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                     "student_id": student_id,
                     "school_id": school["id"],
                     "event_type": "dropout",
-                    "event_date": (today - timedelta(days=random.randint(3, 25))).isoformat(),
+                    "event_date": attendance_dates[dropout_index],
+                    "grade_level": grade_level,
+                    "data_mode": "demo",
+                })
+            if status == "graduated":
+                enrollment_events.append({
+                    "student_id": student_id,
+                    "school_id": school["id"],
+                    "event_type": "graduation",
+                    "event_date": attendance_dates[0],
                     "grade_level": grade_level,
                     "data_mode": "demo",
                 })
 
-            # Attendance correlated with latent risk_signal (no artificial perfection)
-            present_prob = max(0.30, min(0.95, 0.94 - risk_signal * 0.55))
-            absent_prob = max(0.03, min(0.60, 1.0 - present_prob - 0.06))
-            for day_idx, event_date in enumerate(attendance_dates):
-                # Recent days slightly worse for higher-risk students
-                recency_penalty = 0.08 if (day_idx < 4 and risk_signal > 0.6) else 0.0
-                p_abs = min(0.75, absent_prob + recency_penalty)
-                p_pres = max(0.20, 1.0 - p_abs - 0.07)
+            history = attendance_dates[dropout_index:]
+            for day_idx, event_date in enumerate(history):
+                recency = 1 - day_idx / len(history)
+                p_present = float(np.clip(engagement - decline * recency, 0.2, 0.99))
                 att_status = random.choices(
                     ["present", "absent", "late", "excused"],
-                    [p_pres, p_abs, 0.04, 0.03],
+                    [p_present * 0.95, 1 - p_present, p_present * 0.05, 0.02],
                 )[0]
                 attendance.append({
                     "student_id": student_id,
@@ -341,14 +369,14 @@ def generate(client, scale: str, hierarchy_path: str) -> None:
                     "data_mode": "demo",
                 })
 
-            # Academic outcomes correlated with risk_signal & school deprivation
-            base_score = 78.0 - risk_signal * 34.0
+            if incomplete and random.random() < 0.5:
+                continue
             for term_index, term_id in enumerate((previous_term, current_term)):
-                term_shift = (1.5 - risk_signal * 5.0) if term_index == 1 else 0.0
+                term_shift = (1.0 - decline * 40) if term_index == 1 else 0.0
                 for subject_id in subjects:
-                    is_exam_absent = random.random() < (0.02 + risk_signal * 0.08)
+                    is_exam_absent = random.random() < 0.01 + (1 - engagement) * 0.2
                     score = None if is_exam_absent else round(
-                        min(100.0, max(10.0, random.gauss(base_score + term_shift, 10.5))), 2
+                        min(100.0, max(5.0, random.gauss(base_score + term_shift, 7))), 2
                     )
                     grade = (
                         None if score is None else

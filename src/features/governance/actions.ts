@@ -61,7 +61,6 @@ export async function submitBatchDecisionAction(
     return { error: auth.error, success: false, processedCount: 0 }
   }
   const supabase = auth.supabase
-  const user = { id: auth.userId }
 
   const { data: rows, error: fetchError } = await supabase
     .from('ai_recommendations')
@@ -110,37 +109,15 @@ export async function submitBatchDecisionAction(
     }
   }
 
-  const logRows = pendingRows.map((r) => ({
-    recommendation_id: r.id,
-    decided_by: user.id,
-    decision: parsed.data.decision,
-    justification: `[Batch triage: ${pendingRows.length} items] ${parsed.data.justification}`,
-    override_reason: null,
-  }))
+  const { error: decisionError } = await supabase.rpc('decide_recommendations', {
+    p_ids: pendingRows.map((r) => r.id),
+    p_decision: parsed.data.decision,
+    p_justification: `[Batch triage: ${pendingRows.length} items] ${parsed.data.justification}`,
+  })
 
-  const { error: logError } = await supabase
-    .from('ai_decision_logs')
-    .insert(logRows)
-
-  if (logError) {
+  if (decisionError) {
     return {
-      error: `Failed to log batch decisions: ${logError.message}`,
-      success: false,
-      processedCount: 0,
-    }
-  }
-
-  const { error: updateError } = await supabase
-    .from('ai_recommendations')
-    .update({ status: parsed.data.decision })
-    .in(
-      'id',
-      pendingRows.map((r) => r.id)
-    )
-
-  if (updateError) {
-    return {
-      error: `Failed to update recommendation statuses: ${updateError.message}`,
+      error: `Failed to record batch decisions: ${decisionError.message}`,
       success: false,
       processedCount: 0,
     }

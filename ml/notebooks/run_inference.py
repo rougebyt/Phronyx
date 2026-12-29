@@ -1,9 +1,8 @@
 """
-Education Platform - Inference Pipeline
-=======================================
-Loads trained model artifacts, runs predictions on feature views,
-writes results to ai_recommendations with SHAP explanations, and logs
-feature drift (PSI) + runtime metrics to model_drift_logs and model_metrics.
+Education Platform - Offline Inference Pipeline
+===============================================
+Scores feature views with the registered artifacts, writes ai_recommendations,
+and appends drift (PSI) and runtime metrics.
 
 Usage:
   python ml/notebooks/run_inference.py
@@ -13,522 +12,282 @@ Usage:
 
 import argparse
 import json
-import os
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
-import shap
-from dotenv import load_dotenv
-from supabase import create_client
 
-from db_utils import compute_psi, fetch_all_rows
-
-load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
-
-SUPABASE_URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"]
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-DATA_MODE = "demo"
-
-CONFIDENCE_THRESHOLDS = {
-    "high": 0.80,
-    "medium": 0.50,
-    "low": 0.30,
-}
+from db_utils import MODEL_VERSION, compute_psi, connect, data_mode, fetch_all_rows, load_frame, resolve_artifact
+from features import impute, label, risk_index, rule_contributions, school_features, student_features
 
 BATCH_SIZE = 200
+REVIEW_COOLDOWN_DAYS = 30
+MODELS = {
+    "dropout_indicator": ("student", 7),
+    "school_performance": ("school", 30),
+    "equity_gap_analyzer": ("student", 30),
+    "resource_allocation": ("school", 30),
+    "teacher_demand_forecast": ("school", 30),
+}
+TEACHER_STEPS = list(range(0, 21))
+TEXTBOOK_STEPS = list(range(0, 501, 25))
+ATTENDANCE_GAIN = 0.10
 
 
 def get_confidence(completeness: float) -> float:
-    """Map feature completeness to confidence score 0-1."""
-    if completeness >= CONFIDENCE_THRESHOLDS["high"]:
-        return round(0.75 + (completeness - 0.80) * 1.25, 3)
-    if completeness >= CONFIDENCE_THRESHOLDS["medium"]:
-        return round(0.50 + (completeness - 0.50) * 1.0, 3)
-    if completeness >= CONFIDENCE_THRESHOLDS["low"]:
-        return round(0.25 + (completeness - 0.30) * 0.83, 3)
-    return 0.15
+    return round(float(np.clip(0.15 + 0.85 * completeness, 0.15, 1.0)), 3)
 
 
-def get_sufficiency_note(completeness: float, missing_features: list[str]) -> str | None:
-    if completeness >= 0.80:
+def get_sufficiency_note(completeness: float, missing: list[str]) -> str | None:
+    if completeness >= 0.8 or not missing:
         return None
-    parts = []
-    if "attendance_rate_90d" in missing_features:
-        parts.append("missing attendance data")
-    if "avg_score_current_term" in missing_features:
-        parts.append("missing exam scores")
-    if "distance_to_school_km" in missing_features:
-        parts.append("missing distance data")
-    if not parts:
-        parts.append(f"incomplete data ({int(completeness * 100)}% complete)")
-    return f"Low confidence - {', '.join(parts)}"
+    names = ", ".join(label(m).lower() for m in missing[:3])
+    return f"Limited data ({round(completeness * 100)}% complete). Missing: {names}."
 
 
-def get_shap_drivers(shap_vals: np.ndarray, feature_names: list[str], top_n: int = 5) -> list[dict]:
-    """Extract top SHAP drivers in UI-ready format."""
-    drivers = []
-    for name, val in zip(feature_names, shap_vals):
-        drivers.append({
-            "feature": name,
-            "value": round(float(val), 4),
-            "impact": "positive" if val > 0 else "negative",
-            "display_label": name.replace("_", " ").title(),
-        })
-    drivers.sort(key=lambda x: abs(x["value"]), reverse=True)
+def get_drivers(values, features: list[str], top_n: int = 5) -> list[dict]:
+    drivers = [
+        {
+            "feature": f,
+            "value": round(float(v), 4),
+            "impact": "positive" if v > 0 else "negative",
+            "display_label": label(f),
+        }
+        for f, v in zip(features, values)
+        if abs(float(v)) > 1e-6
+    ]
+    drivers.sort(key=lambda d: abs(d["value"]), reverse=True)
     return drivers[:top_n]
 
 
-def load_model(sb, model_name: str):
-    """Load active model from registry along with paired metadata JSON."""
-    result = (
-        sb.table("model_registry")
-        .select("*")
-        .eq("model_name", model_name)
-        .eq("is_active", True)
-        .eq("data_mode", DATA_MODE)
-        .limit(1)
-        .execute()
+def load_model(sb, name: str, mode: str):
+    rows = (
+        sb.table("model_registry").select("*").eq("model_name", name).eq("is_active", True)
+        .eq("data_mode", mode).order("created_at", desc=True).limit(1).execute().data
     )
-
-    if not result.data:
-        print(f"      ⚠️  No active model found for '{model_name}' - skipping")
-        return None, None, None
-
-    meta = result.data[0]
-    registered_artifact_path = meta.get("artifact_path")
-    if not registered_artifact_path:
-        print(f"      ⚠️  No artifact path registered for '{model_name}' - skipping")
-        return None, None, None
-
-    artifact_path = Path(registered_artifact_path)
-    if not artifact_path.exists():
-        print(f"      ⚠️  Artifact not found: {artifact_path} - skipping")
-        return None, None, None
-
-    model = joblib.load(artifact_path)
-    meta_json_path = Path(str(artifact_path).replace(".joblib", "_meta.json"))
-    file_meta = {}
-    if meta_json_path.exists():
-        with open(meta_json_path, "r", encoding="utf-8") as handle:
-            file_meta = json.load(handle)
-
-    return model, meta, file_meta
+    if not rows:
+        print(f"  No active model for {name}; skipping")
+        return None
+    meta = rows[0]
+    if meta["model_version"] != MODEL_VERSION:
+        print(f"  {name} v{meta['model_version']} is outdated; rerun training first")
+        return None
+    path = resolve_artifact(meta.get("artifact_path") or "")
+    meta_path = path.with_name(path.stem + "_meta.json")
+    if not path.is_file() or not meta_path.is_file():
+        print(f"  Artifact missing for {name}: {path}")
+        return None
+    return joblib.load(path), meta, json.loads(meta_path.read_text())
 
 
-def record_drift_and_metrics(
-    sb,
-    meta: dict,
-    file_meta: dict,
-    X: pd.DataFrame,
-    scores: np.ndarray,
-    recommendations: list[dict],
-    dry_run: bool,
-) -> None:
-    """Compute feature PSI vs training baseline and log drift + inference summary metrics."""
-    if dry_run or len(X) == 0:
-        return
+def score_frame(name, model, file_meta, raw: pd.DataFrame):
+    """Return (scores 0-100, per-feature contributions, extra raw outputs)."""
+    if name == "dropout_indicator":
+        X = impute(raw, file_meta["imputation"])
+        probs = model.predict_proba(X)[:, 1]
+        import xgboost as xgb
 
-    baseline = file_meta.get("feature_baseline", {})
-    drift_entries = []
-    for col, stats in baseline.items():
-        if col not in X.columns:
+        matrix = xgb.DMatrix(X)
+        contrib = np.mean([
+            c.estimator.get_booster().predict(matrix, pred_contribs=True)[:, :-1]
+            for c in model.calibrated_classifiers_
+        ], axis=0)
+        return risk_index(probs, file_meta["threshold"]), contrib, [{"probability": round(float(p), 4)} for p in probs]
+    if name == "school_performance":
+        X = impute(raw, file_meta["imputation"])
+        preds = model.predict(X)
+        return preds * 100, model.contributions(X) * 100, [{"predicted_pass_rate": round(float(p), 4)} for p in preds]
+    contrib = rule_contributions(raw, model["rules"])
+    scores = contrib.sum(axis=1).clip(0, 100).to_numpy()
+    return scores, contrib.to_numpy(), [{"index": round(float(s), 2)} for s in scores]
+
+
+def predict_scores(name, model, file_meta, raw):
+    if name == "school_performance":
+        return model.predict(impute(raw, file_meta["imputation"])) * 100
+    return rule_contributions(raw, model["rules"]).sum(axis=1).clip(0, 100).to_numpy()
+
+
+def sensitivity_curves(name, model, file_meta, df: pd.DataFrame, raw: pd.DataFrame) -> list[dict]:
+    """Precompute how each school's score responds to the policy simulator's interventions."""
+    base = predict_scores(name, model, file_meta, raw)
+
+    def delta(**changes):
+        alt = raw.copy()
+        for col, value in changes.items():
+            alt[col] = value
+        return predict_scores(name, model, file_meta, alt) - base
+
+    enrolled = df["total_enrolled"].astype(float)
+    teachers = df["total_teachers"].astype(float)
+    qualified = df["qualified_teachers"].astype(float)
+    stock = pd.to_numeric(df["textbook_stock_estimate"], errors="coerce").fillna(0).clip(lower=0)
+
+    teacher_curve = []
+    for n in TEACHER_STEPS:
+        total = teachers + n
+        changes = {"student_teacher_ratio": (enrolled / total.where(total > 0)).where(total > 0, raw["student_teacher_ratio"])}
+        if "qualified_teachers_ratio" in raw.columns:
+            share = (qualified + n) / total.where(total > 0)
+            changes["qualified_teachers_ratio"] = share.where(total > 0, raw["qualified_teachers_ratio"])
+        teacher_curve.append(delta(**changes))
+
+    book_curve = [
+        delta(textbook_per_student=((stock + n) / enrolled.where(enrolled > 0)) if n else raw["textbook_per_student"])
+        for n in TEXTBOOK_STEPS
+    ]
+    attendance = raw["school_attendance_rate_30d"]
+    raised = np.maximum(attendance, np.minimum(attendance + ATTENDANCE_GAIN, 0.98))
+    att_delta = delta(school_attendance_rate_30d=raised)
+    elec_delta = delta(has_electricity=1.0)
+    water_delta = delta(has_water=1.0)
+
+    r = lambda v: round(float(v), 2)
+    return [
+        {
+            "teachers": [[n, r(c[i])] for n, c in zip(TEACHER_STEPS, teacher_curve)],
+            "textbooks": [[n, r(c[i])] for n, c in zip(TEXTBOOK_STEPS, book_curve)],
+            "attendance": r(att_delta[i]),
+            "electricity": r(elec_delta[i]),
+            "water": r(water_delta[i]),
+        }
+        for i in range(len(df))
+    ]
+
+
+def recently_reviewed(sb, model_ids: list[str], mode: str) -> set[str]:
+    since = (datetime.now(timezone.utc) - timedelta(days=REVIEW_COOLDOWN_DAYS)).isoformat()
+    logs = fetch_all_rows(
+        sb, "ai_decision_logs", "id,ai_recommendations!inner(entity_id,model_id,data_mode)",
+        lambda q: q.gte("decided_at", since).in_("ai_recommendations.model_id", model_ids)
+        .eq("ai_recommendations.data_mode", mode),
+    )
+    return {log["ai_recommendations"]["entity_id"] for log in logs}
+
+
+def record_drift_and_metrics(sb, meta, file_meta, raw, scores, completeness, mode):
+    now = datetime.now(timezone.utc).isoformat()
+    drift = []
+    for col, stats in file_meta.get("feature_baseline", {}).items():
+        series = raw[col].dropna() if col in raw.columns else pd.Series(dtype=float)
+        if series.empty:
             continue
-        psi = compute_psi(stats, X[col])
-        obs_mean = float(pd.to_numeric(X[col], errors="coerce").dropna().mean())
-        severity = "high" if psi > 0.25 else "medium" if psi > 0.1 else "low"
-        drift_entries.append({
+        psi = compute_psi(stats, series)
+        drift.append({
             "model_id": meta["id"],
+            "detected_at": now,
             "metric_name": f"{col} (PSI)",
             "baseline_value": round(float(stats.get("mean", 0.0)), 4),
-            "observed_value": round(obs_mean, 4),
+            "observed_value": round(float(series.mean()), 4),
             "drift_score": psi,
-            "severity": severity,
-            "details": {"metric": "psi", "feature": col, "sample_size": len(X)},
-            "data_mode": DATA_MODE,
+            "severity": "high" if psi > 0.25 else "medium" if psi > 0.1 else "low",
+            "details": {"metric": "psi", "feature": col, "sample_size": int(len(series))},
+            "data_mode": mode,
         })
+    drift.sort(key=lambda d: d["drift_score"], reverse=True)
+    if drift:
+        sb.table("model_drift_logs").insert(drift[:3]).execute()
 
-    # Keep top 3 highest-drift features per model per run
-    drift_entries.sort(key=lambda item: item["drift_score"], reverse=True)
-    top_drift = drift_entries[:3]
-    if top_drift:
-        sb.table("model_drift_logs").delete().eq("model_id", meta["id"]).eq("data_mode", DATA_MODE).execute()
-        sb.table("model_drift_logs").insert(top_drift).execute()
-
-    avg_comp = float(np.mean([r["completeness_at_inference"] for r in recommendations if r.get("completeness_at_inference") is not None] or [0.0]))
-    flagged_share = float(np.mean(scores >= 60)) if len(scores) > 0 else 0.0
-    metric_rows = [
-        {"model_id": meta["id"], "metric_name": "mean_prediction_score", "metric_value": round(float(np.mean(scores)), 3), "data_mode": DATA_MODE},
-        {"model_id": meta["id"], "metric_name": "flagged_share_ge_60", "metric_value": round(flagged_share, 4), "data_mode": DATA_MODE},
-        {"model_id": meta["id"], "metric_name": "avg_feature_completeness", "metric_value": round(avg_comp, 4), "data_mode": DATA_MODE},
-    ]
-    sb.table("model_metrics").insert(metric_rows).execute()
+    review = scores < 70 if meta["model_name"] == "school_performance" else scores >= 50
+    values = {
+        "mean_prediction_score": float(np.mean(scores)),
+        "review_share": float(np.mean(review)),
+        "avg_feature_completeness": float(np.mean(completeness)),
+    }
+    sb.table("model_metrics").insert([
+        {"model_id": meta["id"], "metric_name": k, "metric_value": round(v, 4), "measured_at": now, "data_mode": mode}
+        for k, v in values.items()
+    ]).execute()
 
 
-def replace_pending_recommendations(sb, model_id: str, recommendations: list[dict]) -> int:
-    sb.table("ai_recommendations").delete().eq("model_id", model_id).eq("status", "pending_review").eq("data_mode", DATA_MODE).execute()
-    inserted = 0
-    for i in range(0, len(recommendations), BATCH_SIZE):
-        batch = recommendations[i:i + BATCH_SIZE]
-        sb.table("ai_recommendations").insert(batch).execute()
-        inserted += len(batch)
-    return inserted
-
-
-def run_dropout_inference(sb, dry_run: bool = False) -> int:
-    print("\n[Dropout Indicator]")
-    model, meta, file_meta = load_model(sb, "dropout_indicator")
-    if model is None:
+def run_model(sb, name: str, mode: str, dry_run: bool, cache: dict) -> int:
+    print(f"\n[{name}]")
+    loaded = load_model(sb, name, mode)
+    if loaded is None:
+        return 0
+    model, meta, file_meta = loaded
+    entity, ttl = MODELS[name]
+    view = "mv_dropout_risk_features" if entity == "student" else "mv_school_aggregate_features"
+    if view not in cache:
+        cache[view] = load_frame(sb, view, mode)
+    df = cache[view]
+    if df.empty:
         return 0
 
-    feature_cols = meta["feature_columns"]
-    rows = fetch_all_rows(
-        sb,
-        "mv_dropout_risk_features",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
-    )
-    df = pd.DataFrame(rows)
-    print(f"      Students to score: {len(df)}")
-    if len(df) == 0:
-        return 0
+    features = meta["feature_columns"]
+    raw = (student_features(df) if entity == "student" else school_features(df))[features]
+    completeness = raw.notna().mean(axis=1).to_numpy()
+    scores, contrib, extras = score_frame(name, model, file_meta, raw)
+    scores = np.round(np.clip(scores, 0, 100), 2)
 
-    gender_map = {"male": 0, "female": 1, "not_specified": 0.5}
-    df["gender_encoded"] = df["gender"].map(gender_map).fillna(0.5)
-    for col in ["has_electricity", "has_water"]:
-        df[col] = df[col].map({True: 1, False: 0, 1: 1, 0: 0}).fillna(0.5)
+    if name in {"school_performance", "resource_allocation"}:
+        for extra, curves in zip(extras, sensitivity_curves(name, model, file_meta, df, raw)):
+            extra["sensitivity"] = curves
 
-    for col in feature_cols:
-        if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
-        else:
-            df[col] = 0
+    # Uncertainty widens with model error and missing inputs.
+    metrics = meta.get("metrics") or {}
+    base_width = metrics.get("mae", 0) * 100 if name == "school_performance" else 5.0 if name == "dropout_indicator" else 0.0
+    widths = base_width + (1 - completeness) * 20
 
-    X = df[feature_cols].fillna(0)
-    probs = model.predict_proba(X)[:, 1]
-    scores = (probs * 100).round(2)
-    shap_values = shap.TreeExplainer(model).shap_values(X)
+    model_ids = [m["id"] for m in sb.table("model_registry").select("id").eq("model_name", name).eq("data_mode", mode).execute().data]
+    skip = recently_reviewed(sb, model_ids, mode)
+    expires_at = None if mode == "demo" else (datetime.now(timezone.utc) + timedelta(days=ttl)).isoformat()
+    missing_mask = raw.isna().to_numpy()
 
-    recommendations = []
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
-    for i, row in df.iterrows():
-        completeness = float(row.get("feature_completeness") or 0.5)
-        missing = [
-            c for c in ["attendance_rate_90d", "avg_score_current_term", "distance_to_school_km"]
-            if pd.isna(row.get(c))
-        ]
-        recommendations.append({
+    rows = []
+    for i in range(len(df)):
+        entity_id = str(df.iloc[i][f"{entity}_id"])
+        if entity_id in skip:
+            continue
+        missing = [f for f, m in zip(features, missing_mask[i]) if m]
+        width = float(widths[i])
+        rows.append({
             "model_id": meta["id"],
-            "entity_type": "student",
-            "entity_id": str(row["student_id"]),
+            "entity_type": entity,
+            "entity_id": entity_id,
+            "school_id": str(df.iloc[i]["school_id"]),
             "score": float(scores[i]),
-            "confidence": get_confidence(completeness),
-            "confidence_band_low": float(max(0, scores[i] - 15)),
-            "confidence_band_high": float(min(100, scores[i] + 15)),
-            "shap_drivers": get_shap_drivers(shap_values[i], feature_cols),
-            "data_sufficiency_note": get_sufficiency_note(completeness, missing),
-            "completeness_at_inference": completeness,
-            "raw_output": {"probability": float(probs[i])},
+            "confidence": get_confidence(completeness[i]),
+            "confidence_band_low": round(max(0.0, float(scores[i]) - width), 2) if width > 0 else None,
+            "confidence_band_high": round(min(100.0, float(scores[i]) + width), 2) if width > 0 else None,
+            "shap_drivers": get_drivers(contrib[i], features),
+            "data_sufficiency_note": get_sufficiency_note(completeness[i], missing),
+            "completeness_at_inference": round(float(completeness[i]), 3),
+            "raw_output": extras[i],
             "status": "pending_review",
             "expires_at": expires_at,
-            "data_mode": DATA_MODE,
+            "data_mode": mode,
         })
 
+    print(f"  Scored {len(df)}; {len(df) - len(rows)} skipped after a recent review; mean score {scores.mean():.1f}")
     if dry_run:
-        print(f"      [DRY RUN] Would insert {len(recommendations)} recommendations (high risk >= 70: {sum(r['score'] >= 70 for r in recommendations)})")
-        return len(recommendations)
+        return len(rows)
 
-    inserted = replace_pending_recommendations(sb, meta["id"], recommendations)
-    record_drift_and_metrics(sb, meta, file_meta, X, scores, recommendations, dry_run)
-    print(f"      ✅ Inserted {inserted} recommendations (high risk >= 70: {sum(r['score'] >= 70 for r in recommendations)})")
-    return inserted
-
-
-def run_school_performance_inference(sb, dry_run: bool = False) -> int:
-    print("\n[School Performance Forecast]")
-    model, meta, file_meta = load_model(sb, "school_performance")
-    if model is None:
-        return 0
-
-    feature_cols = meta["feature_columns"]
-    rows = fetch_all_rows(
-        sb,
-        "mv_school_aggregate_features",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
-    )
-    df = pd.DataFrame(rows)
-    print(f"      Schools to score: {len(df)}")
-    if len(df) == 0:
-        return 0
-
-    for col in ["has_electricity", "has_water", "has_latrine"]:
-        df[col] = df[col].map({True: 1, False: 0, 1: 1, 0: 0}).fillna(0.5)
-    for col in feature_cols:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0) if col in df.columns else 0
-
-    X = df[feature_cols].fillna(0)
-    preds = model.predict(X)
-    scores = (np.clip(preds, 0, 1) * 100).round(2)
-    shap_values = shap.TreeExplainer(model).shap_values(X)
-
-    recommendations = []
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-    for i, row in df.iterrows():
-        recommendations.append({
-            "model_id": meta["id"],
-            "entity_type": "school",
-            "entity_id": str(row["school_id"]),
-            "score": float(scores[i]),
-            "confidence": 0.78,
-            "confidence_band_low": float(max(0, scores[i] - 8)),
-            "confidence_band_high": float(min(100, scores[i] + 8)),
-            "shap_drivers": get_shap_drivers(shap_values[i], feature_cols),
-            "data_sufficiency_note": None,
-            "completeness_at_inference": 0.85,
-            "raw_output": {"predicted_pass_rate": float(preds[i])},
-            "status": "pending_review",
-            "expires_at": expires_at,
-            "data_mode": DATA_MODE,
-        })
-
-    if dry_run:
-        print(f"      [DRY RUN] Would insert {len(recommendations)} recommendations")
-        return len(recommendations)
-
-    inserted = replace_pending_recommendations(sb, meta["id"], recommendations)
-    record_drift_and_metrics(sb, meta, file_meta, X, scores, recommendations, dry_run)
-    print(f"      ✅ Inserted {inserted} recommendations")
-    return inserted
-
-
-def run_teacher_demand_inference(sb, dry_run: bool = False) -> int:
-    print("\n[Teacher Demand Forecast]")
-    model, meta, file_meta = load_model(sb, "teacher_demand_forecast")
-    if model is None:
-        return 0
-
-    feature_cols = meta["feature_columns"]
-    rows = fetch_all_rows(
-        sb,
-        "mv_school_aggregate_features",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
-    )
-    df = pd.DataFrame(rows)
-    print(f"      Schools to score: {len(df)}")
-    if len(df) == 0:
-        return 0
-
-    for col in ["has_electricity", "has_water"]:
-        df[col] = df[col].map({True: 1, False: 0, 1: 1, 0: 0}).fillna(0.5)
-    for col in feature_cols:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0) if col in df.columns else 0
-
-    X = df[feature_cols].fillna(0)
-    scores = np.clip(model.predict(X), 0, 100).round(2)
-    shap_values = shap.TreeExplainer(model).shap_values(X)
-
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-    recommendations = []
-    for index, row in df.iterrows():
-        recommendations.append({
-            "model_id": meta["id"],
-            "entity_type": "school",
-            "entity_id": str(row["school_id"]),
-            "score": float(scores[index]),
-            "confidence": 0.76,
-            "confidence_band_low": float(max(0, scores[index] - 10)),
-            "confidence_band_high": float(min(100, scores[index] + 10)),
-            "shap_drivers": get_shap_drivers(shap_values[index], feature_cols),
-            "data_sufficiency_note": None,
-            "completeness_at_inference": 0.85,
-            "raw_output": {"predicted_shortage_score": float(scores[index])},
-            "status": "pending_review",
-            "expires_at": expires_at,
-            "data_mode": DATA_MODE,
-        })
-
-    if dry_run:
-        print(f"      [DRY RUN] Would insert {len(recommendations)} recommendations")
-        return len(recommendations)
-
-    inserted = replace_pending_recommendations(sb, meta["id"], recommendations)
-    record_drift_and_metrics(sb, meta, file_meta, X, scores, recommendations, dry_run)
-    print(f"      ✅ Inserted {inserted} recommendations")
-    return inserted
-
-
-def run_equity_gap_inference(sb, dry_run: bool = False) -> int:
-    print("\n[Equity Gap Analyzer]")
-    model, meta, file_meta = load_model(sb, "equity_gap_analyzer")
-    if model is None:
-        return 0
-
-    feature_cols = meta["feature_columns"]
-    rows = fetch_all_rows(
-        sb,
-        "mv_dropout_risk_features",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
-    )
-    df = pd.DataFrame(rows)
-    print(f"      Students to score: {len(df)}")
-    if len(df) == 0:
-        return 0
-
-    gender_map = {"male": 0, "female": 1, "not_specified": 0.5}
-    df["gender_encoded"] = df["gender"].map(gender_map).fillna(0.5)
-    for col in ["has_electricity", "has_water"]:
-        df[col] = df[col].map({True: 1, False: 0, 1: 1, 0: 0}).fillna(0)
-    for col in feature_cols:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0) if col in df.columns else 0
-
-    X = df[feature_cols].fillna(0)
-    probs = model.predict_proba(X)[:, 1]
-    scores = (probs * 100).round(2)
-    shap_values = shap.TreeExplainer(model).shap_values(X)
-
-    recommendations = []
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-    for i, row in df.iterrows():
-        completeness = float(row.get("feature_completeness") or 0.5)
-        recommendations.append({
-            "model_id": meta["id"],
-            "entity_type": "student",
-            "entity_id": str(row["student_id"]),
-            "score": float(scores[i]),
-            "confidence": get_confidence(completeness),
-            "confidence_band_low": float(max(0, scores[i] - 12)),
-            "confidence_band_high": float(min(100, scores[i] + 12)),
-            "shap_drivers": get_shap_drivers(shap_values[i], feature_cols),
-            "data_sufficiency_note": get_sufficiency_note(completeness, []),
-            "completeness_at_inference": completeness,
-            "raw_output": {"probability": float(probs[i])},
-            "status": "pending_review",
-            "expires_at": expires_at,
-            "data_mode": DATA_MODE,
-        })
-
-    if dry_run:
-        print(f"      [DRY RUN] Would insert {len(recommendations)} recommendations (underserved >= 50: {sum(r['score'] >= 50 for r in recommendations)})")
-        return len(recommendations)
-
-    inserted = replace_pending_recommendations(sb, meta["id"], recommendations)
-    record_drift_and_metrics(sb, meta, file_meta, X, scores, recommendations, dry_run)
-    print(f"      ✅ Inserted {inserted} recommendations (underserved >= 50: {sum(r['score'] >= 50 for r in recommendations)})")
-    return inserted
-
-
-def run_resource_allocation_inference(sb, dry_run: bool = False) -> int:
-    print("\n[Resource Allocation]")
-    model, meta, file_meta = load_model(sb, "resource_allocation")
-    if model is None:
-        return 0
-
-    feature_cols = meta["feature_columns"]
-    rows = fetch_all_rows(
-        sb,
-        "mv_school_aggregate_features",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
-    )
-    df = pd.DataFrame(rows)
-    if len(df) == 0:
-        return 0
-
-    df["total_enrolled"] = pd.to_numeric(df["total_enrolled"], errors="coerce").fillna(0)
-    df["textbook_stock_estimate"] = pd.to_numeric(df["textbook_stock_estimate"], errors="coerce").fillna(0)
-    df["textbook_per_student"] = np.where(
-        df["total_enrolled"] > 0,
-        df["textbook_stock_estimate"] / df["total_enrolled"],
-        0,
-    )
-    df["total_teachers"] = pd.to_numeric(df["total_teachers"], errors="coerce").fillna(0)
-    df["qualified_teachers"] = pd.to_numeric(df["qualified_teachers"], errors="coerce").fillna(0)
-    df["qualified_teachers_ratio"] = np.where(
-        df["total_teachers"] > 0,
-        df["qualified_teachers"] / df["total_teachers"],
-        0,
-    )
-    for col in ["has_electricity", "has_water", "has_latrine"]:
-        df[col] = df[col].map({True: 1, False: 0, 1: 1, 0: 0}).fillna(0)
-    for col in feature_cols:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0) if col in df.columns else 0
-
-    X = df[feature_cols].fillna(0)
-    preds = model.predict(X)
-    scores = np.clip(preds, 0, 100).round(2)
-    shap_values = shap.TreeExplainer(model).shap_values(X)
-
-    recommendations = []
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-    for i, row in df.iterrows():
-        recommendations.append({
-            "model_id": meta["id"],
-            "entity_type": "school",
-            "entity_id": str(row["school_id"]),
-            "score": float(scores[i]),
-            "confidence": 0.78,
-            "confidence_band_low": float(max(0, scores[i] - 8)),
-            "confidence_band_high": float(min(100, scores[i] + 8)),
-            "shap_drivers": get_shap_drivers(shap_values[i], feature_cols),
-            "data_sufficiency_note": None,
-            "completeness_at_inference": 0.85,
-            "raw_output": {"priority_score": float(scores[i])},
-            "status": "pending_review",
-            "expires_at": expires_at,
-            "data_mode": DATA_MODE,
-        })
-
-    if dry_run:
-        print(f"      [DRY RUN] Would insert {len(recommendations)} recommendations")
-        return len(recommendations)
-
-    inserted = replace_pending_recommendations(sb, meta["id"], recommendations)
-    record_drift_and_metrics(sb, meta, file_meta, X, scores, recommendations, dry_run)
-    print(f"      ✅ Inserted {inserted} recommendations (high priority >= 60: {sum(r['score'] >= 60 for r in recommendations)})")
-    return inserted
+    sb.table("ai_recommendations").delete().in_("model_id", model_ids).eq("status", "pending_review").eq("data_mode", mode).execute()
+    for start in range(0, len(rows), BATCH_SIZE):
+        sb.table("ai_recommendations").insert(rows[start:start + BATCH_SIZE]).execute()
+    record_drift_and_metrics(sb, meta, file_meta, raw, scores, completeness, mode)
+    return len(rows)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Education Platform Inference Pipeline")
-    parser.add_argument(
-        "--model",
-        type=str,
-        default="all",
-        choices=[
-            "all",
-            "dropout_indicator",
-            "school_performance",
-            "equity_gap_analyzer",
-            "resource_allocation",
-            "teacher_demand_forecast",
-        ],
-    )
-    parser.add_argument("--dry-run", action="store_true", help="Run without writing to database")
+    parser = argparse.ArgumentParser(description="Education Platform offline inference")
+    parser.add_argument("--model", default="all", choices=["all", *MODELS])
+    parser.add_argument("--dry-run", action="store_true", help="Run without writing to the database")
     args = parser.parse_args()
 
-    print("=" * 55)
-    print("Education Platform - Inference Pipeline")
-    print(f"Mode: {'DRY RUN' if args.dry_run else 'LIVE'} | Data: {DATA_MODE.upper()}")
-    print("=" * 55)
+    sb = connect()
+    mode = data_mode()
+    print(f"Inference: {'dry run' if args.dry_run else 'write'} | data mode {mode}")
+    if not args.dry_run:
+        expired = sb.rpc("expire_recommendations", {}).execute().data
+        print(f"Expired {expired} stale recommendations")
 
-    sb = create_client(SUPABASE_URL, SUPABASE_KEY)
-    runners = {
-        "dropout_indicator": run_dropout_inference,
-        "school_performance": run_school_performance_inference,
-        "teacher_demand_forecast": run_teacher_demand_inference,
-        "equity_gap_analyzer": run_equity_gap_inference,
-        "resource_allocation": run_resource_allocation_inference,
-    }
-
-    total = 0
-    if args.model == "all":
-        for runner in runners.values():
-            total += runner(sb, dry_run=args.dry_run)
-    else:
-        total = runners[args.model](sb, dry_run=args.dry_run)
-
-    print(f"\n{'=' * 55}")
-    print(f"✅ Inference complete. Total recommendations: {total}")
+    cache: dict = {}
+    names = list(MODELS) if args.model == "all" else [args.model]
+    total = sum(run_model(sb, n, mode, args.dry_run, cache) for n in names)
+    print(f"\nDone. {total} recommendations.")
 
 
 if __name__ == "__main__":

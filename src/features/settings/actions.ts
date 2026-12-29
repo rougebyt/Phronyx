@@ -1,5 +1,7 @@
 'use server'
 
+import { fetchAllRows } from '@/lib/supabase/paginate'
+import { DATA_MODE } from '@/config/data-mode'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -95,20 +97,29 @@ function parseCapabilitiesJson(raw: FormDataEntryValue | null): Capability[] | n
 }
 
 async function loadHierarchyContext(supabaseAdmin: ReturnType<typeof createAdminClient>) {
-  const [unitsRes, schoolsRes] = await Promise.all([
-    supabaseAdmin
-      .from('organizational_units')
-      .select('id, organization_id, parent_unit_id, level_id, name, code, is_active')
-      .eq('is_active', true),
-    supabaseAdmin
-      .from('schools')
-      .select('id, unit_id')
-      .eq('operational_status', 'active'),
+  const [units, schools] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabaseAdmin
+        .from('organizational_units')
+        .select('id, organization_id, parent_unit_id, level_id, name, code, is_active')
+        .eq('is_active', true)
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabaseAdmin
+        .from('schools')
+        .select('id, unit_id')
+        .eq('operational_status', 'active')
+        .eq('data_mode', DATA_MODE)
+        .order('id')
+        .range(from, to)
+    ),
   ])
 
   return {
-    units: (unitsRes.data ?? []) as HierarchyUnitNode[],
-    schools: (schoolsRes.data ?? []) as SchoolScopeNode[],
+    units: units as HierarchyUnitNode[],
+    schools: schools as SchoolScopeNode[],
   }
 }
 
@@ -427,16 +438,19 @@ export async function resetManagedUserPasswordAction(
   return { error: null, success: true }
 }
 
-export async function toggleUserActiveAction(targetUserId: string, nextActive: boolean): Promise<void> {
+export async function toggleUserActiveAction(
+  targetUserId: string,
+  nextActive: boolean
+): Promise<{ error: string | null }> {
   const auth = await requireAuthorizedCapability('users:manage')
-  if (auth.error !== null) return
-  if (targetUserId === auth.userId) return
+  if (auth.error !== null) return { error: auth.error }
+  if (targetUserId === auth.userId) return { error: 'You cannot change your own account status' }
 
   let supabaseAdmin
   try {
     supabaseAdmin = createAdminClient()
-  } catch {
-    return
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Admin client unavailable' }
   }
 
   const { data: target } = await supabaseAdmin
@@ -445,21 +459,23 @@ export async function toggleUserActiveAction(targetUserId: string, nextActive: b
     .eq('id', targetUserId)
     .maybeSingle()
 
-  if (!target) return
+  if (!target) return { error: 'User not found' }
 
   const { units, schools } = await loadHierarchyContext(supabaseAdmin)
   const caller = toScopeActor(auth.userId, auth.profile)
 
   if (!isUserWithinCallerSubtree(caller, target as ScopeActor, units, schools)) {
-    return
+    return { error: 'This user is outside your scope' }
   }
 
-  await supabaseAdmin
+  const { error } = await supabaseAdmin
     .from('user_profiles')
     .update({ is_active: nextActive, updated_at: new Date().toISOString() })
     .eq('id', targetUserId)
+  if (error) return { error: error.message }
 
   revalidatePath('/access')
+  return { error: null }
 }
 
 export async function createOrganizationalUnitAction(

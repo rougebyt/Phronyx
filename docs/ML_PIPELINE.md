@@ -1,30 +1,39 @@
 # ML Pipeline
 
+All training and scoring runs offline in Python. The web app only reads the stored results.
+
 ## Workflows
 
-The project preserves five workflows:
+| Workflow | Method | Output |
+| --- | --- | --- |
+| Dropout indicator | Calibrated XGBoost classifier | Risk index where 50 is about twice the base dropout rate |
+| School performance | Sign-constrained linear regression | Estimated exam pass rate |
+| Equity gap analyzer | Rule-based index | Student disadvantage from distance, attendance, exams, and facilities |
+| Teacher demand | Rule-based index | Shortage from students per teacher and qualified teacher share |
+| Resource allocation | Rule-based index | Need from textbooks, staffing, attendance, and facilities |
 
-1. Dropout indicator
-2. School performance
-3. Equity gap analyzer
-4. Teacher demand forecast
-5. Resource allocation
+`ml/notebooks/features.py` holds the shared feature preparation and the rule weights. Gender is not an input to any workflow, so the monitoring page can compare scores across genders.
 
-Training entry points are `ml/notebooks/train_*.py`; `train_all.py` runs the suite. Training reads `mv_dropout_risk_features` or `mv_school_aggregate_features`, defined in the Supabase migrations, and generates `.joblib` model files plus paired metadata JSON files in `ml/artifacts/`. It then registers model details and artifact paths in Supabase. The artifacts directory is ignored by Git and is not included in a fresh checkout.
+## Training
 
-`run_inference.py` loads the active registered model artifact from its configured local path, reads feature data from the same views, and writes advisory recommendations, including raw outputs and SHAP drivers, back to Supabase. Run it in an environment where those artifact paths exist.
+`train_all.py` runs each `train_*.py` script. Dropout training reads `student_feature_base`, which includes dropped-out students anchored at their dropout date. The dropout model is validated on held-out schools, and the school performance model is cross-validated. Metrics are stored in `model_registry.metrics`.
 
-## Reproducibility
+Artifacts and metadata, including imputation values and drift baselines, are written to `ml/artifacts/`, which Git ignores. The registry stores a repository-relative artifact path.
 
-- Training scripts use seeded synthetic or supplied datasets where implemented.
-- Generated model artifacts and metadata are not bundled or tracked; train the models before running inference in a fresh checkout.
-- Model registration and inference require the Supabase environment variables.
-- SHAP explainability remains in the inference and AI recommendation surfaces where implemented.
+Set `ML_DATA_MODE=operational` to train on operational records. `ML_TRAINING_SOURCE` labels those models as `proxy` (default) or `real`.
+
+## Inference
+
+`run_inference.py` scores the current feature views and replaces pending recommendations. It:
+
+- expires stale operational recommendations (demo recommendations do not expire)
+- skips entities reviewed in the last 30 days
+- records data completeness and the main factors behind each score
+- precomputes the policy simulator's sensitivity curves in `raw_output.sensitivity`
+- appends drift (PSI) and run metrics
+
+Only watch and urgent recommendations enter the governance review queue.
 
 ## Responsible Use
 
-Models trained on synthetic data and their metrics must not be presented as real-world causal findings or production validation. Recommendations are advisory and require human review. Replace demo data and artifacts only after documented validation against representative, lawful datasets.
-
-## Country-Specific Assumptions
-
-Training code should retain only configurable or neutral planning inputs. The former fixed student/teacher ratio comment was removed and should be configured per education system. The synthetic generator has no fixed country hierarchy.
+Models trained on synthetic data and their metrics must not be presented as real-world causal findings or production validation. Recommendations are advisory and require human review.

@@ -1,3 +1,4 @@
+import { requireUuid } from '@/lib/route-id'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
@@ -18,9 +19,9 @@ interface SchoolInventoryPageProps {
 
 export default async function SchoolInventoryPage({ params }: SchoolInventoryPageProps) {
   const { capabilities } = await enforcePageCapability('inventory:view')
-  const { schoolId } = await params
+  const schoolId = requireUuid((await params).schoolId)
 
-  const result = await getSchoolInventory(schoolId).catch(() => null)
+  const result = await getSchoolInventory(schoolId)
   if (!result) notFound()
 
   const { school, stocks, events } = result
@@ -110,7 +111,7 @@ export default async function SchoolInventoryPage({ params }: SchoolInventoryPag
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] overflow-hidden">
           <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
             <h3 className="text-white font-semibold text-sm">Event History</h3>
-            <span className="text-slate-500 text-xs">{events.length} events</span>
+            <span className="text-slate-500 text-xs">{events.length === 200 ? 'Latest 200 events' : `${events.length} events`}</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">

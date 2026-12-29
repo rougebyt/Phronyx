@@ -13,6 +13,7 @@ export interface ModelHealthRow {
   is_active: boolean
   training_source: string
   training_rows: number | null
+  metrics: Record<string, unknown>
 }
 
 export async function getModelHealth(): Promise<ModelHealthRow[]> {
@@ -20,7 +21,7 @@ export async function getModelHealth(): Promise<ModelHealthRow[]> {
 
   const { data, error } = await supabase
     .from('model_registry')
-    .select('id, model_name, model_version, algorithm, training_date, accuracy_score, f1_score, roc_auc, is_active, training_source, training_rows')
+    .select('id, model_name, model_version, algorithm, training_date, accuracy_score, f1_score, roc_auc, is_active, training_source, training_rows, metrics')
     .eq('data_mode', DATA_MODE)
     .order('training_date', { ascending: false })
 
@@ -58,77 +59,34 @@ export async function getModelMetrics() {
 
 export async function getBiasSnapshot() {
   const supabase = await createClient()
+  const empty = { female_avg: null, male_avg: null, gap: null, total_analyzed: 0, female_count: 0, male_count: 0 }
 
-  const { data: equityModel, error: modelError } = await supabase
+  const { data: model, error: modelError } = await supabase
     .from('model_registry')
     .select('id')
-    .eq('model_name', 'equity_gap_analyzer')
+    .eq('model_name', 'dropout_indicator')
     .eq('data_mode', DATA_MODE)
     .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
 
   if (modelError) throw new Error(modelError.message)
-  if (!equityModel) {
-    return { female_avg: null, male_avg: null, gap: null, total_analyzed: 0, female_count: 0, male_count: 0 }
-  }
+  if (!model) return empty
 
-  const pageSize = 500
-  const recos: Array<{ score: number; entity_id: string }> = []
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
-      .from('ai_recommendations')
-      .select('score, entity_id')
-      .eq('data_mode', DATA_MODE)
-      .eq('model_id', equityModel.id)
-      .eq('status', 'pending_review')
-      .order('generated_at', { ascending: false })
-      .range(from, from + pageSize - 1)
-
-    if (error) throw new Error(error.message)
-    recos.push(...(data ?? []))
-    if (!data || data.length < pageSize) break
-  }
-
-  if (recos.length === 0) {
-    return { female_avg: null, male_avg: null, gap: null, total_analyzed: 0, female_count: 0, male_count: 0 }
-  }
-
-  const entityIds = [...new Set(recos.map((r) => r.entity_id))]
-  const students = [] as Array<{ id: string; gender: string }>
-  const idBatchSize = 100
-  for (let from = 0; from < entityIds.length; from += idBatchSize) {
-    const { data, error } = await supabase
-      .from('students')
-      .select('id, gender')
-      .eq('data_mode', DATA_MODE)
-      .in('id', entityIds.slice(from, from + idBatchSize))
-
-    if (error) throw new Error(error.message)
-    students.push(...(data ?? []))
-  }
-
-  const genderMap = Object.fromEntries(students.map((s) => [s.id, s.gender]))
-
-  const femaleScores = recos
-    .filter((r) => genderMap[r.entity_id] === 'female')
-    .map((r) => r.score)
-
-  const maleScores = recos
-    .filter((r) => genderMap[r.entity_id] === 'male')
-    .map((r) => r.score)
-
-  const avg = (arr: number[]) => arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : null
-
-  const female_avg = avg(femaleScores)
-  const male_avg   = avg(maleScores)
-  const gap        = female_avg !== null && male_avg !== null ? female_avg - male_avg : null
+  const { data, error } = await supabase.rpc('get_model_gender_breakdown', { p_model_id: model.id })
+  if (error) throw new Error(error.message)
+  const rows = data ?? []
+  const female = rows.find((r) => r.gender === 'female')
+  const male = rows.find((r) => r.gender === 'male')
+  const round = (v: number) => Math.round(v * 10) / 10
 
   return {
-    female_avg: female_avg === null ? null : Math.round(female_avg * 10) / 10,
-    male_avg:   male_avg === null ? null : Math.round(male_avg * 10) / 10,
-    gap:        gap === null ? null : Math.round(gap * 10) / 10,
-    total_analyzed: recos.length,
-    female_count: femaleScores.length,
-    male_count:   maleScores.length,
+    female_avg: female ? round(female.avg_score) : null,
+    male_avg: male ? round(male.avg_score) : null,
+    gap: female && male ? round(female.avg_score - male.avg_score) : null,
+    total_analyzed: rows.reduce((acc, r) => acc + Number(r.total), 0),
+    female_count: Number(female?.total ?? 0),
+    male_count: Number(male?.total ?? 0),
   }
 }

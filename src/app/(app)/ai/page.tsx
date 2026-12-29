@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { enforcePageCapability } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
 import { getAiInsightsSummary, getRecommendationsByModel } from '@/features/ai-core/queries'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { ScoreRing } from '@/features/ai-core/confidence-badge'
 import { getModelDescriptor, getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
@@ -33,7 +33,7 @@ const TABS = [
 
 const VALID_TIERS: TriageTier[] = ['urgent', 'watch', 'routine']
 const VALID_SORTS: GovernanceSort[] = ['urgency', 'score_desc', 'score_asc', 'newest']
-const VALID_STATUSES = ['pending_review', 'approved', 'overridden', 'dismissed', 'all'] as const
+const VALID_STATUSES = ['pending_review', 'approved', 'overridden', 'dismissed', 'expired', 'all'] as const
 
 const STATUS_BADGE: Record<string, string> = {
   pending_review: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
@@ -45,7 +45,7 @@ const STATUS_BADGE: Record<string, string> = {
 export default async function AiInsightsPage({ searchParams }: AiPageProps) {
   const { capabilities } = await enforcePageCapability('ai:view')
   const sp = await searchParams
-  const activeTab = sp.tab ?? 'dropout'
+  const activeTab = TABS.some((t) => t.key === sp.tab) ? sp.tab! : 'dropout'
   const page = Math.max(1, parseInt(sp.page ?? '1') || 1)
   const tier = VALID_TIERS.includes(sp.tier as TriageTier) ? (sp.tier as TriageTier) : undefined
   const sort = VALID_SORTS.includes(sp.sort as GovernanceSort) ? (sp.sort as GovernanceSort) : 'urgency'
@@ -58,7 +58,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
 
   const [summary, schools, recommendations] = await Promise.all([
     getAiInsightsSummary(),
-    getSchoolsForAttendance().catch(() => []),
+    getActiveSchoolOptions(),
     getRecommendationsByModel(tab.model, {
       page,
       page_size: 15,
@@ -192,10 +192,11 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
           defaultValue={status}
           className="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-slate-300 focus:outline-none focus:border-blue-500/50"
         >
-          <option value="pending_review">Pending Review</option>
+          <option value="pending_review">Current</option>
           <option value="approved">Acknowledged &amp; Acted</option>
           <option value="overridden">Corrected</option>
           <option value="dismissed">No Action Needed</option>
+          <option value="expired">Expired</option>
           <option value="all">All Statuses</option>
         </select>
         <select
@@ -270,7 +271,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
                       </span>
                       {status !== 'pending_review' && (
                         <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border capitalize ${statusClass}`}>
-                          {reco.status.replace('_', ' ')}
+                          {reco.status === 'pending_review' ? (reco.requires_review ? 'needs review' : 'current') : reco.status}
                         </span>
                       )}
                       {reco.entity_meta?.grade_level && (
@@ -313,7 +314,7 @@ export default async function AiInsightsPage({ searchParams }: AiPageProps) {
                       href={`/ai/${reco.id}`}
                       className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-medium px-3 py-2 rounded-lg transition-all"
                     >
-                      {reco.status === 'pending_review' ? 'Review' : 'Details'}
+                      {reco.status === 'pending_review' && reco.requires_review ? 'Review' : 'Details'}
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3 h-3">
                         <path d="M9 18l6-6-6-6"/>
                       </svg>

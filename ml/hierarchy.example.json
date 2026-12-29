@@ -1,6 +1,7 @@
 {
   "organization": "Example Education Network",
   "organization_code": "demo-example",
+  "locale": "en_US",
   "levels": [
     { "name": "state", "label": "state" },
     { "name": "county", "label": "county" },

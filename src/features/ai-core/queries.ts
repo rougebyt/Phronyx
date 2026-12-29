@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
 import { sanitizeSearchTerm } from '@/lib/search-filter'
+import { isUuid } from '@/lib/route-id'
 import { getModelDescriptor } from './model-meta'
 import type { GovernanceSort, TriageTier } from '@/features/governance/triage'
 
@@ -33,13 +34,6 @@ export interface AiRecommendationRow {
   entity_name?: string
 }
 
-interface AiSummaryRow {
-  entity_type: 'student' | 'school' | 'zone' | 'teacher'
-  score: number
-  status: string
-  model_id: string
-}
-
 interface EnrichedRecommendation {
   id: string
   model_id: string
@@ -56,6 +50,7 @@ interface EnrichedRecommendation {
   data_sufficiency_note: string | null
   completeness_at_inference: number | null
   expires_at: string | null
+  requires_review: boolean
   entity_name?: string
   entity_meta?: {
     grade_level?: number
@@ -74,49 +69,22 @@ export interface AiInsightsSummary {
   low_performing_schools: number
 }
 
+export function activeRecommendationFilter() {
+  return `expires_at.is.null,expires_at.gt.${new Date().toISOString()}`
+}
+
 export async function getAiInsightsSummary(): Promise<AiInsightsSummary> {
   const supabase = await createClient()
-
-  const rows: AiSummaryRow[] = []
-  const pageSize = 500
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
-      .from('ai_recommendations')
-      .select('entity_type, score, status, model_id')
-      .eq('data_mode', DATA_MODE)
-      .eq('status', 'pending_review')
-      .order('generated_at', { ascending: false })
-      .range(from, from + pageSize - 1)
-
-    if (error) throw new Error(error.message)
-    rows.push(...((data ?? []) as AiSummaryRow[]))
-    if (!data || data.length < pageSize) break
-  }
-
-  const modelIds = [...new Set(rows.map((row) => row.model_id))]
-  const { data: models, error: modelError } = modelIds.length > 0
-    ? await supabase
-        .from('model_registry')
-        .select('id, model_name')
-        .in('id', modelIds)
-        .eq('data_mode', DATA_MODE)
-    : { data: [], error: null }
-
-  if (modelError) throw new Error(modelError.message)
-
-  const modelNames = new Map((models ?? []).map((model) => [model.id, model.model_name]))
-  const rowsForModel = (modelName: string) => rows.filter((row) => modelNames.get(row.model_id) === modelName)
-  const dropout = rowsForModel('dropout_indicator')
-  const equity = rowsForModel('equity_gap_analyzer')
-  const resource = rowsForModel('resource_allocation')
-  const performance = rowsForModel('school_performance')
-
+  const { data, error } = await supabase.rpc('get_recommendation_summary')
+  if (error) throw new Error(error.message)
+  const rows = data ?? []
+  const urgent = (name: string) => Number(rows.find((r) => r.model_name === name)?.urgent ?? 0)
   return {
-    total_pending: rows.length,
-    high_risk_students: dropout.filter((row) => row.score >= 70).length,
-    underserved_students: equity.filter((row) => row.score >= 70).length,
-    high_priority_schools: resource.filter((row) => row.score >= 70).length,
-    low_performing_schools: performance.filter((row) => row.score < 50).length,
+    total_pending: rows.reduce((acc, r) => acc + Number(r.review_pending), 0),
+    high_risk_students: urgent('dropout_indicator'),
+    underserved_students: urgent('equity_gap_analyzer'),
+    high_priority_schools: urgent('resource_allocation'),
+    low_performing_schools: urgent('school_performance'),
   }
 }
 
@@ -147,73 +115,71 @@ export async function getRecommendationsByModel(
   const from = (page - 1) * page_size
   const to = from + page_size - 1
 
-  // Get model id first
-  const { data: model } = await supabase
+  const { data: model, error: modelError } = await supabase
     .from('model_registry')
     .select('id, model_name, model_version')
     .eq('model_name', model_name)
     .eq('data_mode', DATA_MODE)
     .eq('is_active', true)
+    .order('training_date', { ascending: false })
+    .limit(1)
     .maybeSingle()
 
+  if (modelError) throw new Error(modelError.message)
   if (!model) return { data: [], count: 0, page, page_size }
 
   const descriptor = getModelDescriptor(model_name)
   const cleanSearch = sanitizeSearchTerm(search)
-  const cleanSchoolId = school_id?.trim() || ''
+  const cleanSchoolId = school_id && isUuid(school_id.trim()) ? school_id.trim() : ''
 
   let matchedEntityIds: string[] | null = null
-  if (descriptor.entityLabel === 'School') {
-    if (cleanSchoolId && !cleanSearch) {
-      matchedEntityIds = [cleanSchoolId]
-    } else if (cleanSearch) {
-      const pattern = `%${cleanSearch}%`
+  if (cleanSearch) {
+    const pattern = `%${cleanSearch}%`
+    if (descriptor.entityLabel === 'School') {
       let q = supabase
         .from('schools')
         .select('id')
         .eq('data_mode', DATA_MODE)
         .or(`name.ilike.${pattern},alternate_name.ilike.${pattern},emis_code.ilike.${pattern}`)
-        .limit(50)
-      if (cleanSchoolId) {
-        q = q.eq('id', cleanSchoolId)
-      }
-      const { data: scRows } = await q
+        .limit(100)
+      if (cleanSchoolId) q = q.eq('id', cleanSchoolId)
+      const { data: scRows, error: searchError } = await q
+      if (searchError) throw new Error(searchError.message)
       matchedEntityIds = (scRows ?? []).map((s) => s.id)
+    } else {
+      let q = supabase
+        .from('students')
+        .select('id')
+        .eq('data_mode', DATA_MODE)
+        .ilike('full_name', pattern)
+        .limit(150)
+      if (cleanSchoolId) q = q.eq('school_id', cleanSchoolId)
+      const { data: stRows, error: searchError } = await q
+      if (searchError) throw new Error(searchError.message)
+      matchedEntityIds = (stRows ?? []).map((s) => s.id)
     }
-  } else if (descriptor.entityLabel === 'Student' && (cleanSchoolId || cleanSearch)) {
-    let q = supabase
-      .from('students')
-      .select('id')
-      .eq('data_mode', DATA_MODE)
-      .limit(100)
-    if (cleanSchoolId) {
-      q = q.eq('school_id', cleanSchoolId)
-    }
-    if (cleanSearch) {
-      q = q.ilike('full_name', `%${cleanSearch}%`)
-    }
-    const { data: stRows } = await q
-    matchedEntityIds = (stRows ?? []).map((s) => s.id)
-  }
-
-  if (matchedEntityIds !== null && matchedEntityIds.length === 0) {
-    return { data: [], count: 0, page, page_size }
+    if (matchedEntityIds.length === 0) return { data: [], count: 0, page, page_size }
   }
 
   let query = supabase
     .from('ai_recommendations')
-    .select('*', { count: 'exact' })
+    .select(
+      'id, model_id, entity_type, entity_id, score, confidence, confidence_band_low, confidence_band_high, shap_drivers, data_sufficiency_note, completeness_at_inference, status, generated_at, expires_at, data_mode, requires_review',
+      { count: 'exact' }
+    )
     .eq('model_id', model.id)
     .eq('data_mode', DATA_MODE)
     .gte('score', min_score)
 
-  if (status !== 'all') {
+  if (status === 'expired') {
+    query = query.or(`status.eq.expired,and(status.eq.pending_review,expires_at.lte.${new Date().toISOString()})`)
+  } else if (status !== 'all') {
     query = query.eq('status', status)
+    if (status === 'pending_review') query = query.or(activeRecommendationFilter())
   }
 
-  if (matchedEntityIds !== null) {
-    query = query.in('entity_id', matchedEntityIds)
-  }
+  if (cleanSchoolId) query = query.eq('school_id', cleanSchoolId)
+  if (matchedEntityIds !== null) query = query.in('entity_id', matchedEntityIds)
 
   if (tier === 'watch') {
     query = query.gte('score', 50).lt('score', 70)
@@ -238,7 +204,7 @@ export async function getRecommendationsByModel(
     query = query.order('score', { ascending: descriptor.higherIsBetter })
   }
 
-  const { data, error, count } = await query.range(from, to)
+  const { data, error, count } = await query.order('id').range(from, to)
   if (error) throw new Error(error.message)
 
   // Enrich with entity names
@@ -274,8 +240,8 @@ async function enrichWithEntityNames(
       entity_name: studentMap[r.entity_id]?.full_name ?? 'Unknown',
       entity_meta: studentMap[r.entity_id]
         ? {
-            grade_level: studentMap[r.entity_id].grade_level,
-            gender: studentMap[r.entity_id].gender,
+            grade_level: studentMap[r.entity_id]!.grade_level,
+            gender: studentMap[r.entity_id]!.gender,
           }
         : null,
     }))
@@ -293,7 +259,7 @@ async function enrichWithEntityNames(
       ...r,
       entity_name: schoolMap[r.entity_id]?.name ?? 'Unknown',
       entity_meta: schoolMap[r.entity_id]
-        ? { school_type: schoolMap[r.entity_id].school_type }
+        ? { school_type: schoolMap[r.entity_id]!.school_type }
         : null,
     }))
   }
@@ -308,14 +274,20 @@ export async function getRecommendationById(id: string) {
     .from('ai_recommendations')
     .select(`
       *,
-      model_registry (model_name, model_version, description, algorithm)
+      model_registry (model_name, model_version, description, algorithm, metrics, training_source)
     `)
     .eq('id', id)
     .eq('data_mode', DATA_MODE)
-    .single()
+    .maybeSingle()
 
   if (error) throw new Error(error.message)
-  return data
+  if (!data) return null
+  const expired = data.status === 'pending_review' && data.expires_at !== null && new Date(data.expires_at) <= new Date()
+  return {
+    ...data,
+    status: expired ? ('expired' as const) : data.status,
+    shap_drivers: (Array.isArray(data.shap_drivers) ? data.shap_drivers : []) as unknown as ShapDriver[],
+  }
 }
 
 export async function getModelRegistry() {

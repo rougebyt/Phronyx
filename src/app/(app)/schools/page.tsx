@@ -25,7 +25,7 @@ export default async function SchoolsPage({ searchParams }: SchoolsPageProps) {
       school_type: sp.type,
       operational_status: sp.status,
     }),
-    getOrganizationalUnitsForSelect().catch(() => []),
+    getOrganizationalUnitsForSelect(),
   ])
 
   const canCreate = hasCapability(capabilities, 'schools:create')

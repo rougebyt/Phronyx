@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
+import { DOCUMENT_BUCKET } from './constants'
 
-export const DOCUMENT_BUCKET = 'education-documents'
+export { DOCUMENT_BUCKET }
 
 export interface DocumentRecord {
   id: string
@@ -12,35 +13,29 @@ export interface DocumentRecord {
 
 export async function listDocuments(school_id: string): Promise<DocumentRecord[]> {
   const supabase = await createClient()
-
-  const { data, error } = await supabase.storage
-    .from(DOCUMENT_BUCKET)
-    .list(`schools/${school_id}`, {
-      limit: 100,
-      sortBy: { column: 'created_at', order: 'desc' },
-    })
-
-  if (error) return []
-
-  return (data ?? [])
-    .filter((f) => f.name !== '.emptyFolderPlaceholder')
-    .map((f) => ({
-      id: f.id ?? f.name,
-      name: f.name,
-      size: f.metadata?.size ?? 0,
-      created_at: f.created_at ?? '',
-      metadata: f.metadata ?? {},
-    }))
-}
-
-export async function getDocumentUrl(school_id: string, filename: string): Promise<string | null> {
-  const supabase = await createClient()
-
-  const { data } = await supabase.storage
-    .from(DOCUMENT_BUCKET)
-    .createSignedUrl(`schools/${school_id}/${filename}`, 3600)
-
-  return data?.signedUrl ?? null
+  const records: DocumentRecord[] = []
+  const limit = 100
+  for (let offset = 0; ; offset += limit) {
+    const { data, error } = await supabase.storage
+      .from(DOCUMENT_BUCKET)
+      .list(`schools/${school_id}`, {
+        limit,
+        offset,
+        sortBy: { column: 'created_at', order: 'desc' },
+      })
+    if (error) throw new Error(`Failed to load documents: ${error.message}`)
+    for (const f of data ?? []) {
+      if (f.name === '.emptyFolderPlaceholder') continue
+      records.push({
+        id: f.id ?? f.name,
+        name: f.name,
+        size: f.metadata?.size ?? 0,
+        created_at: f.created_at ?? '',
+        metadata: f.metadata ?? {},
+      })
+    }
+    if (!data || data.length < limit) return records
+  }
 }
 
 export function formatFileSize(bytes: number): string {

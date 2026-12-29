@@ -119,6 +119,9 @@ export function QuickReviewDrawer({
       onClick={handleClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quick governance review"
         className="w-full max-w-xl h-full overflow-y-auto border-l border-white/10 bg-[#080d18] p-6 space-y-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -190,6 +193,9 @@ export function QuickReviewDrawer({
                   <p className="text-xs text-slate-400 capitalize">{data.entity.subtitle}</p>
                 )}
                 <p className="text-[11px] text-slate-500">{data.scoreMeta.scoreUnitLabel}</p>
+                {data.confidence != null && (
+                  <p className="text-[11px] text-slate-500">{Math.round(data.confidence * 100)}% data completeness</p>
+                )}
                 {data.entity.href && (
                   <Link
                     href={data.entity.href}
@@ -214,6 +220,7 @@ export function QuickReviewDrawer({
                   drivers={data.shap_drivers}
                   maxDrivers={5}
                   higherIsBetter={data.scoreMeta.higherIsBetter}
+                  algorithm={data.algorithm}
                 />
               </div>
             )}
@@ -235,6 +242,9 @@ export function QuickReviewDrawer({
                   Already Resolved ({data.decisionLog.decision})
                 </p>
                 <p className="text-sm text-slate-300">{data.decisionLog.justification}</p>
+                {data.decisionLog.user_profiles?.full_name && (
+                  <p className="text-xs text-slate-500">by {data.decisionLog.user_profiles.full_name}</p>
+                )}
               </div>
             ) : null}
           </div>

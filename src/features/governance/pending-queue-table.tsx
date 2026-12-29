@@ -91,7 +91,7 @@ export function PendingQueueTable({ rows }: PendingQueueTableProps) {
               Batch Triage ({activeSelectedIds.length} selected)
             </p>
             <p className="text-[11px] text-slate-500">
-              Non-urgent Watch &amp; Routine items can be triaged in batch. Urgent items (70+ risk/shortage/equity or &lt;50 school performance) require individual SHAP review.
+              Watchlist items can be triaged in batch. Urgent items (70+ risk/shortage/equity or &lt;50 school performance) require individual SHAP review.
             </p>
           </div>
           {eligibleRowIds.length > 0 && (

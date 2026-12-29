@@ -1,3 +1,4 @@
+import { requireUuid } from '@/lib/route-id'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getSchoolById, getSchoolStats } from '@/features/schools/queries'
@@ -32,11 +33,11 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 
 export default async function SchoolDetailPage({ params }: SchoolDetailPageProps) {
   const { capabilities } = await enforcePageCapability('schools:view')
-  const { id } = await params
+  const id = requireUuid((await params).id)
 
   const [school, stats] = await Promise.all([
     getSchoolById(id).catch(() => null),
-    getSchoolStats(id).catch(() => null),
+    getSchoolStats(id),
   ])
 
   if (!school) notFound()

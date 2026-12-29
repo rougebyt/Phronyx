@@ -198,6 +198,9 @@ export function GlobalSearch() {
           onClick={closeModal}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search"
             className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0d1117] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >

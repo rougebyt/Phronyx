@@ -19,7 +19,7 @@ export default async function SettingsPage() {
     organization_id: profile.organization_id,
     unit_id: profile.unit_id,
     school_id: profile.school_id,
-  }).catch(() => ({ organization_name: null, unit_path: null, school_name: null }))
+  })
 
   const activeCapabilityLabels = CAPABILITY_CATALOG.filter((c) =>
     hasCapability(capabilities, c.key)

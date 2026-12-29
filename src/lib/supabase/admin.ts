@@ -1,3 +1,4 @@
+import type { Database } from '@/types/supabase'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 // ⚠️  NEVER expose this client to the browser.
@@ -6,9 +7,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 //   - Migration scripts
 //   - Synthetic data seeding
 //   - AI inference pipeline
-let cachedAdminClient: SupabaseClient | null = null
+let cachedAdminClient: SupabaseClient<Database> | null = null
 
-export function createAdminClient(): SupabaseClient {
+export function createAdminClient(): SupabaseClient<Database> {
   if (typeof window !== 'undefined') {
     throw new Error('Admin Supabase client must not be used in browser context.')
   }
@@ -22,7 +23,7 @@ export function createAdminClient(): SupabaseClient {
     throw new Error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for admin operations.')
   }
 
-  cachedAdminClient = createClient(url, serviceKey, {
+  cachedAdminClient = createClient<Database>(url, serviceKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

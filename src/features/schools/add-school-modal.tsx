@@ -1,5 +1,6 @@
 'use client'
 
+import { ModalPanel } from '@/components/shared/modal-panel'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { createSchoolAction, type CreateSchoolState } from './actions'
 
@@ -18,11 +19,11 @@ export function AddSchoolModal({ units }: { units: UnitOption[] }) {
   const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
-    if (!state.success || !open) return undefined
+    if (!state.success) return undefined
     formRef.current?.reset()
     const timer = setTimeout(() => setOpen(false), 0)
     return () => clearTimeout(timer)
-  }, [state.success, open])
+  }, [state])
 
   return (
     <>
@@ -39,7 +40,7 @@ export function AddSchoolModal({ units }: { units: UnitOption[] }) {
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <ModalPanel label="Add School" onClose={() => setOpen(false)} className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Add School</h3>
@@ -47,7 +48,7 @@ export function AddSchoolModal({ units }: { units: UnitOption[] }) {
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                aria-label="Close" onClick={() => setOpen(false)}
                 className="text-slate-500 hover:text-white p-1 rounded-lg transition-colors"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
@@ -198,7 +199,7 @@ export function AddSchoolModal({ units }: { units: UnitOption[] }) {
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
     </>

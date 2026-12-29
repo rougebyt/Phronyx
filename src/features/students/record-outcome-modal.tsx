@@ -1,5 +1,6 @@
 'use client'
 
+import { ModalPanel } from '@/components/shared/modal-panel'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { recordAcademicOutcomeAction, type CreateStudentState } from './actions'
 
@@ -20,14 +21,14 @@ export function RecordOutcomeModal({
   const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
-    if (!state.success || !open) return undefined
+    if (!state.success) return undefined
     formRef.current?.reset()
     const timer = setTimeout(() => {
       setIsAbsent(false)
       setOpen(false)
     }, 0)
     return () => clearTimeout(timer)
-  }, [state.success, open])
+  }, [state])
 
   return (
     <>
@@ -41,13 +42,13 @@ export function RecordOutcomeModal({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5">
+          <ModalPanel label="Record Academic Outcome" onClose={() => setOpen(false)} className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d1117] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-white">Record Academic Outcome</h3>
                 <p className="text-slate-500 text-xs mt-0.5">Add term assessment score for this student</p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} className="text-slate-500 hover:text-white p-1">
+              <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-slate-500 hover:text-white p-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
                   <path d="M18 6L6 18M6 6l12 12"/>
                 </svg>
@@ -108,7 +109,7 @@ export function RecordOutcomeModal({
                   <input
                     name="score"
                     type="number"
-                    step="0.1"
+                    step="any"
                     min={0}
                     max={100}
                     required={!isAbsent}
@@ -135,7 +136,7 @@ export function RecordOutcomeModal({
                 </button>
               </div>
             </form>
-          </div>
+          </ModalPanel>
         </div>
       )}
     </>

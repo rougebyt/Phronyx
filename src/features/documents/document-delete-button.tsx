@@ -1,6 +1,6 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { deleteDocumentAction } from './actions'
 
 export function DocumentDeleteButton({
@@ -11,22 +11,27 @@ export function DocumentDeleteButton({
   filename: string
 }) {
   const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
 
   function handleDelete() {
     if (!window.confirm(`Delete "${filename}"?`)) return
     startTransition(async () => {
-      await deleteDocumentAction(schoolId, filename)
+      const result = await deleteDocumentAction(schoolId, filename)
+      setError(result.error)
     })
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleDelete}
-      disabled={isPending}
-      className="text-slate-500 hover:text-red-400 disabled:opacity-40 text-xs transition-colors shrink-0"
-    >
-      {isPending ? 'Deleting...' : 'Delete'}
-    </button>
+    <span className="flex items-center gap-2 shrink-0">
+      {error && <span role="alert" className="text-red-400 text-xs">{error}</span>}
+      <button
+        type="button"
+        onClick={handleDelete}
+        disabled={isPending}
+        className="text-slate-500 hover:text-red-400 disabled:opacity-40 text-xs transition-colors"
+      >
+        {isPending ? 'Deleting...' : 'Delete'}
+      </button>
+    </span>
   )
 }

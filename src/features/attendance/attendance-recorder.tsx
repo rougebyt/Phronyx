@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, useActionState, useEffect } from 'react'
+import { useState, useActionState } from 'react'
 import { usePWA } from '@/hooks/use-pwa'
-import { DATA_MODE } from '@/config/data-mode'
 import { submitAttendanceAction, type SubmitAttendanceState } from '@/features/attendance/actions'
 import type { AttendanceStudent } from '@/features/attendance/queries'
 
@@ -30,7 +29,8 @@ const initialState: SubmitAttendanceState = { error: null, success: false, submi
 export function AttendanceRecorder({
   school_id, school_name, grade_level, event_date, students, existing, canRecord = true,
 }: AttendanceRecorderProps) {
-  const { isOnline, queueCount, queueAttendance, syncNow, isSyncing, registerSW } = usePWA()
+  const { isOnline, queueCount, queueAttendance, syncNow, isSyncing, syncError, discardQueue } = usePWA()
+  const [queuedMessage, setQueuedMessage] = useState<string | null>(null)
 
   const [attendance, setAttendance] = useState<Record<string, AttendanceStatus>>(() => {
     const init: Record<string, AttendanceStatus> = {}
@@ -42,10 +42,6 @@ export function AttendanceRecorder({
 
   const [studentFilter, setStudentFilter] = useState('')
   const [state, formAction, isPending] = useActionState(submitAttendanceAction, initialState)
-
-  useEffect(() => {
-    registerSW()
-  }, [registerSW])
 
   function markAll(status: AttendanceStatus) {
     setAttendance((prev) => {
@@ -65,7 +61,8 @@ export function AttendanceRecorder({
     late:    Object.values(attendance).filter((s) => s === 'late').length,
     excused: Object.values(attendance).filter((s) => s === 'excused').length,
   }
-  const rate = students.length > 0 ? Math.round((summary.present / students.length) * 100) : 0
+  const counted = students.length - summary.excused
+  const rate = counted > 0 ? Math.round(((summary.present + summary.late) / counted) * 100) : 0
 
   const records = Object.entries(attendance).map(([student_id, status]) => ({ student_id, status }))
   const recordsJson = JSON.stringify(records)
@@ -75,22 +72,12 @@ export function AttendanceRecorder({
     : students
 
   async function handleOfflineSubmit() {
-    // Store in IndexedDB queue when offline
-    const supabase = await import('@/lib/supabase/client').then((m) => m.createClient())
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
-
-    const payload = records.map((r) => ({
-      student_id: r.student_id,
-      school_id,
-      event_date,
-      status: r.status,
-      source: 'offline_sync',
-      data_mode: DATA_MODE,
-    }))
-
-    await queueAttendance(payload, session.access_token)
-    alert(`Attendance queued for sync. ${queueCount + 1} item(s) pending.`)
+    try {
+      await queueAttendance({ school_id, grade_level, event_date, records })
+      setQueuedMessage('Attendance saved on this device. It will sync when you are back online.')
+    } catch {
+      setQueuedMessage('Could not save attendance on this device.')
+    }
   }
 
   return (
@@ -121,6 +108,13 @@ export function AttendanceRecorder({
           </button>
         )}
       </div>
+      {queuedMessage && !isOnline && <p role="status" className="text-amber-400 text-xs">{queuedMessage}</p>}
+      {syncError && queueCount > 0 && (
+        <p role="alert" className="text-red-400 text-xs">
+          {syncError}{' '}
+          <button type="button" onClick={discardQueue} className="underline">Discard queued attendance</button>
+        </p>
+      )}
 
       {/* Summary bar */}
       <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-5">

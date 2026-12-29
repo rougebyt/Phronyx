@@ -1,47 +1,44 @@
 /**
  * Education Platform - Policy Simulation Engine
  *
- * Counterfactual estimation using SHAP feature weights from trained models.
- * No retraining - applies parameter deltas to current feature values
- * and estimates outcome change based on model feature importance.
- *
- * Methods: simplified linear approximation using SHAP weights.
- * This is transparent and explainable - every estimate shows its reasoning.
+ * Reads sensitivity curves that the offline inference job precomputes for each
+ * school. The web app only looks up and combines those stored results.
  */
 
-export interface SimulationWeights {
-  student_teacher_ratio: number
-  textbook_per_student: number
-  school_attendance_rate_30d: number
-  has_electricity: number
-  has_water: number
+export type Curve = Array<[number, number]>
+
+export interface SensitivityCurves {
+  teachers: Curve
+  textbooks: Curve
+  attendance: number
+  electricity: number
+  water: number
 }
 
 export interface SimulationInput {
   school_id: string
   school_name: string
-  // Current state
-  current_student_teacher_ratio: number
+  current_student_teacher_ratio: number | null
   current_textbook_stock: number
-  current_attendance_rate: number
-  current_performance_score: number       // from school_performance model
-  current_resource_priority_score: number // from resource_allocation model
+  current_attendance_rate: number | null
+  current_performance_score: number
+  current_resource_priority_score: number
   total_enrolled: number
   total_teachers: number
   has_electricity: boolean | null
   has_water: boolean | null
-  /** Optional school-specific SHAP-informed weights derived from latest model outputs */
-  performance_weights?: Partial<SimulationWeights>
-  resource_weights?: Partial<SimulationWeights>
-  weights_source?: 'model_shap' | 'baseline'
+  performance_curves: SensitivityCurves | null
+  resource_curves: SensitivityCurves | null
+  performance_confidence: number
+  performance_error: number | null
 }
 
 export interface InterventionParams {
-  additional_teachers: number        // how many teachers to add
-  additional_textbooks: number       // how many textbooks to add
-  attendance_intervention: boolean   // run attendance outreach program
-  electricity_intervention: boolean  // connect electricity
-  water_intervention: boolean        // connect water supply
+  additional_teachers: number
+  additional_textbooks: number
+  attendance_intervention: boolean
+  electricity_intervention: boolean
+  water_intervention: boolean
 }
 
 export interface SimulationResult {
@@ -50,8 +47,8 @@ export interface SimulationResult {
   current_value: string
   projected_value: string
   delta_description: string
-  performance_delta: number   // change in performance score (positive = improvement)
-  resource_delta: number      // change in resource priority score (negative = less urgent)
+  performance_delta: number
+  resource_delta: number
   confidence: 'high' | 'medium' | 'low'
   reasoning: string
 }
@@ -68,177 +65,130 @@ export interface SimulationOutput {
   uncertainty_note: string
 }
 
-/**
- * SHAP-derived feature weights from trained models.
- * These are the mean absolute SHAP values from training,
- * normalized to represent per-unit impact on the score.
- *
- * Source: model metadata stored in model_registry after training.
- * These approximate the real SHAP weights from our trained models.
- */
-const PERFORMANCE_WEIGHTS = {
-  student_teacher_ratio:      -0.35,  // higher ratio = lower performance
-  textbook_per_student:        0.28,  // more textbooks = higher performance
-  school_attendance_rate_30d:  0.40,  // higher attendance = higher performance
-  has_electricity:             0.15,  // electricity access = higher performance
-  has_water:                   0.12,  // water access = higher performance
-  qualified_teachers_ratio:    0.20,  // more qualified teachers = higher performance
+export const ATTENDANCE_GAIN = 0.1
+
+export function interpolate(curve: Curve, x: number): number {
+  const first = curve[0]
+  if (!first) return 0
+  if (x <= first[0]) return first[1]
+  let [x0, y0] = first
+  for (const [x1, y1] of curve.slice(1)) {
+    if (x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)
+    x0 = x1
+    y0 = y1
+  }
+  return y0
 }
 
-const RESOURCE_WEIGHTS = {
-  student_teacher_ratio:      0.30,  // higher ratio = more urgent resource need
-  textbook_per_student:      -0.35,  // more textbooks = less urgent
-  school_attendance_rate_30d:-0.25,  // higher attendance = less urgent
-  has_electricity:           -0.20,  // has electricity = less urgent
-  has_water:                 -0.15,  // has water = less urgent
-}
+const round1 = (v: number) => Math.round(v * 10) / 10
+const clamp = (v: number) => Math.min(100, Math.max(0, v))
 
-export function runSimulation(
-  input: SimulationInput,
-  params: InterventionParams
-): SimulationOutput {
-  const perfWeights = { ...PERFORMANCE_WEIGHTS, ...(input.performance_weights ?? {}) }
-  const resWeights = { ...RESOURCE_WEIGHTS, ...(input.resource_weights ?? {}) }
+export function runSimulation(input: SimulationInput, params: InterventionParams): SimulationOutput {
+  const perf = input.performance_curves
+  const res = input.resource_curves
   const results: SimulationResult[] = []
-  let totalPerfDelta = 0
-  let totalResourceDelta = 0
+  const confidence: SimulationResult['confidence'] =
+    !perf ? 'low' : input.performance_confidence >= 0.85 ? 'medium' : 'low'
 
-  // ── Teacher redistribution ────────────────────────────────
-  if (params.additional_teachers > 0) {
-    const newTeachers    = input.total_teachers + params.additional_teachers
-    const newRatio       = input.total_enrolled / newTeachers
-    const ratioDelta     = newRatio - input.current_student_teacher_ratio
-    const perfDelta      = ratioDelta * perfWeights.student_teacher_ratio * 100
-    const resourceDelta  = ratioDelta * resWeights.student_teacher_ratio * 100
-
-    totalPerfDelta     += perfDelta
-    totalResourceDelta += resourceDelta
-
+  const add = (
+    pick: (c: SensitivityCurves) => number,
+    item: Omit<SimulationResult, 'performance_delta' | 'resource_delta' | 'confidence' | 'reasoning'>,
+    assumption: string,
+  ) => {
+    const p = perf ? pick(perf) : 0
+    const r = res ? pick(res) : 0
     results.push({
-      intervention_type:    'Teacher Redistribution',
-      parameter_changed:    'Student/Teacher Ratio',
-      current_value:        `${input.current_student_teacher_ratio.toFixed(1)}:1`,
-      projected_value:      `${newRatio.toFixed(1)}:1`,
-      delta_description:    `${Math.abs(ratioDelta).toFixed(1)} fewer students per teacher`,
-      performance_delta:    Math.round(perfDelta * 10) / 10,
-      resource_delta:       Math.round(resourceDelta * 10) / 10,
-      confidence:           params.additional_teachers >= 3 ? 'high' : 'medium',
-      reasoning:            `Adding ${params.additional_teachers} teacher${params.additional_teachers > 1 ? 's' : ''} reduces the student/teacher ratio from ${input.current_student_teacher_ratio.toFixed(1)}:1 to ${newRatio.toFixed(1)}:1. Our model weights teacher ratio at ${Math.abs(perfWeights.student_teacher_ratio * 100).toFixed(0)} points per unit change in performance.`,
+      ...item,
+      performance_delta: round1(p),
+      resource_delta: round1(r),
+      confidence,
+      reasoning: `${assumption} Resource need changes by ${round1(r).toFixed(1)} points.`,
     })
   }
 
-  // ── Textbook supply ───────────────────────────────────────
-  if (params.additional_textbooks > 0) {
-    const newStock          = input.current_textbook_stock + params.additional_textbooks
-    const currentPerStudent = input.total_enrolled > 0 ? input.current_textbook_stock / input.total_enrolled : 0
-    const newPerStudent     = input.total_enrolled > 0 ? newStock / input.total_enrolled : 0
-    const perStudentDelta   = newPerStudent - currentPerStudent
-    const perfDelta         = perStudentDelta * perfWeights.textbook_per_student * 100
-    const resourceDelta     = perStudentDelta * resWeights.textbook_per_student * 100
+  if (perf || res) {
+    if (params.additional_teachers > 0 && input.total_enrolled > 0) {
+      const n = params.additional_teachers
+      const newRatio = input.total_enrolled / (input.total_teachers + n)
+      add((c) => interpolate(c.teachers, n), {
+        intervention_type: 'Additional Teachers',
+        parameter_changed: 'Student/Teacher Ratio',
+        current_value: input.current_student_teacher_ratio != null ? `${input.current_student_teacher_ratio.toFixed(1)}:1` : 'No teachers',
+        projected_value: `${newRatio.toFixed(1)}:1`,
+        delta_description: `+${n} teacher${n > 1 ? 's' : ''}`,
+      }, 'Assumes the new teachers are qualified.')
+    }
 
-    totalPerfDelta     += perfDelta
-    totalResourceDelta += resourceDelta
+    if (params.additional_textbooks > 0 && input.total_enrolled > 0) {
+      const n = params.additional_textbooks
+      add((c) => interpolate(c.textbooks, n), {
+        intervention_type: 'Textbook Supply',
+        parameter_changed: 'Textbooks per Student',
+        current_value: `${(input.current_textbook_stock / input.total_enrolled).toFixed(2)} per student`,
+        projected_value: `${((input.current_textbook_stock + n) / input.total_enrolled).toFixed(2)} per student`,
+        delta_description: `+${n} textbooks`,
+      }, 'Assumes the added textbooks stay in stock.')
+    }
 
-    results.push({
-      intervention_type:    'Textbook Supply',
-      parameter_changed:    'Textbooks per Student',
-      current_value:        `${currentPerStudent.toFixed(2)} per student`,
-      projected_value:      `${newPerStudent.toFixed(2)} per student`,
-      delta_description:    `+${params.additional_textbooks} textbooks (+${(perStudentDelta).toFixed(2)} per student)`,
-      performance_delta:    Math.round(perfDelta * 10) / 10,
-      resource_delta:       Math.round(resourceDelta * 10) / 10,
-      confidence:           newPerStudent >= 1 ? 'high' : 'medium',
-      reasoning:            `Increasing textbook stock from ${input.current_textbook_stock} to ${newStock} improves coverage from ${currentPerStudent.toFixed(2)} to ${newPerStudent.toFixed(2)} textbooks per student. Model weight: ${Math.abs(perfWeights.textbook_per_student * 100).toFixed(0)} points per unit.`,
-    })
+    if (params.attendance_intervention && input.current_attendance_rate != null) {
+      const current = input.current_attendance_rate
+      const next = Math.max(current, Math.min(current + ATTENDANCE_GAIN, 0.98))
+      add((c) => c.attendance, {
+        intervention_type: 'Attendance Outreach',
+        parameter_changed: 'School Attendance Rate',
+        current_value: `${(current * 100).toFixed(1)}%`,
+        projected_value: `${(next * 100).toFixed(1)}%`,
+        delta_description: `+${((next - current) * 100).toFixed(1)} attendance points`,
+      }, 'Assumes outreach raises attendance by 10 points, up to 98%.')
+    }
+
+    if (params.electricity_intervention && input.has_electricity === false) {
+      add((c) => c.electricity, {
+        intervention_type: 'Infrastructure - Electricity',
+        parameter_changed: 'Electricity Access',
+        current_value: 'No electricity',
+        projected_value: 'Connected',
+        delta_description: 'School gains electricity access',
+      }, 'Assumes a working connection is installed.')
+    }
+
+    if (params.water_intervention && input.has_water === false) {
+      add((c) => c.water, {
+        intervention_type: 'Infrastructure - Water',
+        parameter_changed: 'Water Access',
+        current_value: 'No water supply',
+        projected_value: 'Connected',
+        delta_description: 'School gains water supply access',
+      }, 'Assumes a working water supply is installed.')
+    }
   }
 
-  // ── Attendance intervention ───────────────────────────────
-  if (params.attendance_intervention) {
-    // Attendance outreach programs typically improve attendance by 8-15%
-    const attendanceImprovement = 0.10
-    const newAttendance         = Math.min(input.current_attendance_rate + attendanceImprovement, 0.98)
-    const attendanceDelta       = newAttendance - input.current_attendance_rate
-    const perfDelta             = attendanceDelta * perfWeights.school_attendance_rate_30d * 100
-    const resourceDelta         = attendanceDelta * resWeights.school_attendance_rate_30d * 100
+  const perfTotal = results.reduce((s, r) => s + r.performance_delta, 0)
+  const resTotal = results.reduce((s, r) => s + r.resource_delta, 0)
+  const projectedPerf = clamp(input.current_performance_score + perfTotal)
+  const projectedRes = clamp(input.current_resource_priority_score + resTotal)
+  const perfDelta = round1(projectedPerf - input.current_performance_score)
+  const resDelta = round1(projectedRes - input.current_resource_priority_score)
 
-    totalPerfDelta     += perfDelta
-    totalResourceDelta += resourceDelta
+  const summary = !perf && !res
+    ? 'No precomputed projections are available for this school. Rerun the offline inference job.'
+    : results.length === 0
+      ? 'No interventions selected. Choose one or more interventions to see projected impact.'
+      : `Projected performance moves from ${input.current_performance_score.toFixed(0)} to ${projectedPerf.toFixed(0)}, and resource need from ${input.current_resource_priority_score.toFixed(0)} to ${projectedRes.toFixed(0)}.`
 
-    results.push({
-      intervention_type:    'Attendance Outreach',
-      parameter_changed:    'School Attendance Rate',
-      current_value:        `${(input.current_attendance_rate * 100).toFixed(1)}%`,
-      projected_value:      `${(newAttendance * 100).toFixed(1)}%`,
-      delta_description:    `+${(attendanceImprovement * 100).toFixed(0)}% attendance rate (estimated from outreach programs)`,
-      performance_delta:    Math.round(perfDelta * 10) / 10,
-      resource_delta:       Math.round(resourceDelta * 10) / 10,
-      confidence:           'medium',
-      reasoning:            `Attendance outreach programs in similar educational contexts have shown 8-12% improvement. Using conservative 10% estimate. Attendance is weighted at ${Math.abs(perfWeights.school_attendance_rate_30d * 100).toFixed(0)} points per unit.`,
-    })
-  }
-
-  // ── Electricity intervention ──────────────────────────────
-  if (params.electricity_intervention && !input.has_electricity) {
-    const perfDelta     = perfWeights.has_electricity * 100
-    const resourceDelta = resWeights.has_electricity * 100
-
-    totalPerfDelta     += perfDelta
-    totalResourceDelta += resourceDelta
-
-    results.push({
-      intervention_type:    'Infrastructure - Electricity',
-      parameter_changed:    'Electricity Access',
-      current_value:        'No electricity',
-      projected_value:      'Connected',
-      delta_description:    'School gains electricity access',
-      performance_delta:    Math.round(perfDelta * 10) / 10,
-      resource_delta:       Math.round(resourceDelta * 10) / 10,
-      confidence:           'high',
-      reasoning:            `Electricity access enables extended learning hours, device charging, and improved teacher retention. Model weight: ${Math.abs(perfWeights.has_electricity * 100).toFixed(0)} performance points.`,
-    })
-  }
-
-  // ── Water intervention ────────────────────────────────────
-  if (params.water_intervention && !input.has_water) {
-    const perfDelta     = perfWeights.has_water * 100
-    const resourceDelta = resWeights.has_water * 100
-
-    totalPerfDelta     += perfDelta
-    totalResourceDelta += resourceDelta
-
-    results.push({
-      intervention_type:    'Infrastructure - Water',
-      parameter_changed:    'Water Access',
-      current_value:        'No water supply',
-      projected_value:      'Connected',
-      delta_description:    'School gains water supply access',
-      performance_delta:    Math.round(perfDelta * 10) / 10,
-      resource_delta:       Math.round(resourceDelta * 10) / 10,
-      confidence:           'high',
-      reasoning:            `Water access reduces student absenteeism (especially girls) and improves sanitation. Model weight: ${Math.abs(perfWeights.has_water * 100).toFixed(0)} performance points.`,
-    })
-  }
-
-  const projectedPerf     = Math.min(100, Math.max(0, input.current_performance_score + totalPerfDelta))
-  const projectedResource = Math.min(100, Math.max(0, input.current_resource_priority_score + totalResourceDelta))
-
-  // Build summary
-  const positiveInterventions = results.filter((r) => r.performance_delta > 0)
-  const totalImpact = Math.round(totalPerfDelta * 10) / 10
-
-  const summary = results.length === 0
-    ? 'No interventions selected. Choose one or more interventions to see projected impact.'
-    : `${positiveInterventions.length} intervention${positiveInterventions.length !== 1 ? 's' : ''} projected to ${totalImpact > 0 ? 'improve' : 'reduce'} school performance score by ${Math.abs(totalImpact).toFixed(1)} points (from ${input.current_performance_score.toFixed(0)} to ${projectedPerf.toFixed(0)}).`
+  const errorNote = input.performance_error != null
+    ? ` The performance model's average error is about ${(input.performance_error * 100).toFixed(1)} points.`
+    : ''
 
   return {
-    school_id:                    input.school_id,
-    school_name:                  input.school_name,
-    interventions:                results,
-    overall_performance_delta:    Math.round(totalPerfDelta * 10) / 10,
-    overall_resource_delta:       Math.round(totalResourceDelta * 10) / 10,
-    projected_performance_score:  Math.round(projectedPerf * 10) / 10,
-    projected_resource_score:     Math.round(projectedResource * 10) / 10,
+    school_id: input.school_id,
+    school_name: input.school_name,
+    interventions: results,
+    overall_performance_delta: perfDelta,
+    overall_resource_delta: resDelta,
+    projected_performance_score: round1(projectedPerf),
+    projected_resource_score: round1(projectedRes),
     summary,
-    uncertainty_note:             'Projections are estimates based on model feature weights and historical patterns. Actual outcomes depend on implementation quality, local context, and factors not captured in the model. All projections carry ±15% uncertainty.',
+    uncertainty_note: `Each effect was computed offline by changing one input of the stored model. Effects are added together and reflect associations in the data.${errorNote}`,
   }
 }

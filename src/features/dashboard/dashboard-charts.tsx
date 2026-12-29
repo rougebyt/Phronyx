@@ -28,7 +28,7 @@ export function DashboardCharts({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Attendance trend */}
-      <div className="lg:col-span-2 rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
+      <div className={`${riskDistribution.length > 0 ? 'lg:col-span-2' : 'lg:col-span-3'} rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4`}>
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-white font-semibold text-sm">30-Day Attendance Trend</h3>
@@ -91,10 +91,11 @@ export function DashboardCharts({
       </div>
 
       {/* Dropout risk distribution */}
+      {riskDistribution.length > 0 && (
       <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-6 space-y-4">
         <div>
           <h3 className="text-white font-semibold text-sm">Dropout Risk Bands</h3>
-          <p className="text-slate-500 text-xs mt-0.5">Pending advisory student scores</p>
+          <p className="text-slate-500 text-xs mt-0.5">Latest advisory student scores</p>
         </div>
 
         {!hasRiskData ? (
@@ -137,6 +138,7 @@ export function DashboardCharts({
           </div>
         )}
       </div>
+      )}
     </div>
   )
 }

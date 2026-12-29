@@ -10,7 +10,7 @@ const CreateStudentSchema = z.object({
   full_name: z.string().trim().min(2, 'Student full name is required'),
   school_id: z.string().uuid('Select a school'),
   gender: z.enum(['male', 'female', 'not_specified']),
-  birth_year: z.number().int().min(1995).max(2025).nullable(),
+  birth_year: z.number().int().min(1995).max(new Date().getFullYear()).nullable(),
   grade_level: z.number().int().min(1).max(12),
   enrollment_status: z.enum(['enrolled', 'transferred_in']),
   enrollment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid enrollment date'),
@@ -69,16 +69,6 @@ export async function createStudentAction(
   if (error || !created) {
     return { error: `Failed to enroll student: ${error?.message ?? 'Unknown error'}`, success: false }
   }
-
-  await auth.supabase.from('enrollment_events').insert({
-    student_id: created.id,
-    school_id: parsed.data.school_id,
-    event_type: parsed.data.enrollment_status === 'transferred_in' ? 'transfer_in' : 'initial_enrollment',
-    event_date: parsed.data.enrollment_date,
-    grade_level: parsed.data.grade_level,
-    recorded_by: auth.userId,
-    data_mode: DATA_MODE,
-  })
 
   revalidatePath('/students')
   revalidatePath('/dashboard')
@@ -149,53 +139,6 @@ export async function updateStudentAction(
 
   if (error) {
     return { error: `Failed to update student: ${error.message}`, success: false }
-  }
-
-  const today = new Date().toISOString().split('T')[0]!
-  const events: Array<Record<string, unknown>> = []
-
-  if (current.school_id !== parsed.data.school_id) {
-    events.push({
-      student_id: parsed.data.id,
-      school_id: parsed.data.school_id,
-      event_type: 'transfer_in',
-      event_date: today,
-      previous_school_id: current.school_id,
-      new_school_id: parsed.data.school_id,
-      grade_level: parsed.data.grade_level,
-      recorded_by: auth.userId,
-      data_mode: DATA_MODE,
-    })
-  } else if (current.enrollment_status !== parsed.data.enrollment_status) {
-    const mappedType =
-      parsed.data.enrollment_status === 'dropped_out' ? 'dropout' :
-      parsed.data.enrollment_status === 'graduated' ? 'graduation' :
-      parsed.data.enrollment_status === 'transferred_out' ? 'transfer_out' :
-      parsed.data.enrollment_status === 'enrolled' ? 'readmission' :
-      parsed.data.enrollment_status
-    events.push({
-      student_id: parsed.data.id,
-      school_id: parsed.data.school_id,
-      event_type: mappedType,
-      event_date: today,
-      grade_level: parsed.data.grade_level,
-      recorded_by: auth.userId,
-      data_mode: DATA_MODE,
-    })
-  } else if (current.grade_level !== parsed.data.grade_level) {
-    events.push({
-      student_id: parsed.data.id,
-      school_id: parsed.data.school_id,
-      event_type: parsed.data.grade_level > current.grade_level ? 'grade_promotion' : 'grade_repetition',
-      event_date: today,
-      grade_level: parsed.data.grade_level,
-      recorded_by: auth.userId,
-      data_mode: DATA_MODE,
-    })
-  }
-
-  if (events.length > 0) {
-    await auth.supabase.from('enrollment_events').insert(events)
   }
 
   revalidatePath('/students')
@@ -286,7 +229,7 @@ const BulkImportRowSchema = z.object({
   full_name: z.string().trim().min(2),
   grade_level: z.number().int().min(1).max(12),
   gender: z.enum(['male', 'female', 'not_specified']).default('not_specified'),
-  birth_year: z.number().int().min(1995).max(2025).nullable(),
+  birth_year: z.number().int().min(1995).max(new Date().getFullYear()).nullable(),
   distance_to_school_km: z.number().min(0).max(200).nullable(),
 })
 
@@ -368,17 +311,6 @@ export async function bulkImportStudentsAction(
       imported_count: 0,
     }
   }
-
-  const enrollmentEvents = created.map((st) => ({
-    student_id: st.id,
-    school_id: schoolId,
-    event_type: 'initial_enrollment',
-    event_date: enrollmentDate,
-    grade_level: st.grade_level,
-    recorded_by: auth.userId,
-    data_mode: DATA_MODE,
-  }))
-  await auth.supabase.from('enrollment_events').insert(enrollmentEvents)
 
   revalidatePath('/students')
   revalidatePath('/dashboard')

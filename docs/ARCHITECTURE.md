@@ -4,7 +4,7 @@
 
 The Next.js App Router serves server components and server actions. Domain features live under `src/features`; UI shells live under `src/components`; Supabase access is isolated in `src/lib/supabase`.
 
-Authentication is handled by Supabase SSR. Middleware redirects unauthenticated requests to `/sign-in`. The database remains the authorization authority through Row Level Security.
+Authentication is handled by Supabase SSR. `src/proxy.ts` redirects unauthenticated requests to `/sign-in` and returns 401 for API routes. The database remains the authorization authority through Row Level Security.
 
 ## Hierarchy
 
@@ -18,7 +18,7 @@ Every mutable operational entity includes `data_mode` where it carries records. 
 
 ## AI and Governance
 
-Model registrations, recommendations, recommendation decisions, drift logs, and metrics are separate tables. AI recommendations remain advisory. Decisions are recorded with the deciding profile and justification or override reason.
+Model registrations, recommendations, recommendation decisions, drift logs, and metrics are separate tables. AI recommendations remain advisory. Decisions go through `decide_recommendations()`, which updates the status and writes the audit log in one transaction. Only watch and urgent items are queued for review.
 
 ## Storage
 

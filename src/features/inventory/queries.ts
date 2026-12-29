@@ -84,28 +84,15 @@ export async function getInventoryOverview(filter: {
     return { data: [], count: 0, page, page_size }
   }
 
-  // Get aggregated stock per school per resource type
-  const { data: events, error: eventError } = await supabase
-    .from('resource_events')
-    .select('school_id, resource_type, event_type, quantity, event_date')
-    .in('school_id', schoolIds)
-    .eq('data_mode', DATA_MODE)
+  const { data: stockRows, error: stockError } = await supabase.rpc('get_inventory_stock', {
+    p_school_ids: schoolIds,
+  })
+  if (stockError) throw new Error(stockError.message)
 
-  if (eventError) throw new Error(eventError.message)
-
-  // Compute current stock = sum(signed delta) per school per resource type
   const stockMap: Record<string, Record<string, { stock: number; last_date: string | null }>> = {}
-
-  for (const event of events ?? []) {
-    if (!stockMap[event.school_id]) stockMap[event.school_id] = {}
-    if (!stockMap[event.school_id]![event.resource_type]) {
-      stockMap[event.school_id]![event.resource_type] = { stock: 0, last_date: null }
-    }
-    stockMap[event.school_id]![event.resource_type]!.stock += getStockDelta(event.event_type, event.quantity)
-    const current = stockMap[event.school_id]![event.resource_type]!.last_date
-    if (!current || event.event_date > current) {
-      stockMap[event.school_id]![event.resource_type]!.last_date = event.event_date
-    }
+  for (const row of stockRows ?? []) {
+    stockMap[row.school_id] ??= {}
+    stockMap[row.school_id]![row.resource_type] = { stock: Number(row.current_stock), last_date: row.last_event_date }
   }
 
   const summaries: SchoolInventorySummary[] = (schools ?? []).map((school) => {
@@ -142,46 +129,42 @@ export async function getInventoryOverview(filter: {
 export async function getSchoolInventory(school_id: string) {
   const supabase = await createClient()
 
-  const [schoolResult, eventsResult] = await Promise.all([
+  const [schoolResult, stockResult, eventsResult] = await Promise.all([
     supabase
       .from('schools')
       .select('id, name, school_type, unit_id')
       .eq('id', school_id)
-      .single(),
+      .eq('data_mode', DATA_MODE)
+      .maybeSingle(),
+    supabase.rpc('get_inventory_stock', { p_school_ids: [school_id] }),
     supabase
       .from('resource_events')
       .select('*')
       .eq('school_id', school_id)
       .eq('data_mode', DATA_MODE)
-      .order('event_date', { ascending: false }),
+      .order('event_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(200),
   ])
 
   if (schoolResult.error) throw new Error(schoolResult.error.message)
+  if (stockResult.error) throw new Error(stockResult.error.message)
   if (eventsResult.error) throw new Error(eventsResult.error.message)
+  if (!schoolResult.data) return null
 
-  const events = (eventsResult.data ?? []) as ResourceEvent[]
-
-  // Compute current stock per resource type
-  const stockMap: Record<string, number> = {}
-  const lastEventMap: Record<string, string> = {}
-
-  for (const event of events) {
-    stockMap[event.resource_type] = (stockMap[event.resource_type] ?? 0) + getStockDelta(event.event_type, event.quantity)
-    if (!lastEventMap[event.resource_type]) {
-      lastEventMap[event.resource_type] = event.event_date
+  const stocks = (stockResult.data ?? []).map((row) => {
+    const current_stock = Number(row.current_stock)
+    return {
+      resource_type: row.resource_type,
+      current_stock,
+      last_event_date: row.last_event_date as string | null,
+      is_shortage: current_stock < (SHORTAGE_THRESHOLDS[row.resource_type] ?? 10),
     }
-  }
-
-  const stocks = Object.entries(stockMap).map(([resource_type, current_stock]) => ({
-    resource_type,
-    current_stock,
-    last_event_date: lastEventMap[resource_type] ?? null,
-    is_shortage: current_stock < (SHORTAGE_THRESHOLDS[resource_type] ?? 10),
-  })).sort((a, b) => a.resource_type.localeCompare(b.resource_type))
+  }).sort((a, b) => a.resource_type.localeCompare(b.resource_type))
 
   return {
     school: schoolResult.data,
     stocks,
-    events,
+    events: (eventsResult.data ?? []) as ResourceEvent[],
   }
 }

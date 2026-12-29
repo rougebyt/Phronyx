@@ -1,5 +1,8 @@
 'use server'
 
+import { getAnchorDate, getDaysBeforeAnchor } from '@/lib/data-anchor'
+import { ACTIVE_ENROLLMENT_STATUSES } from '@/lib/supabase/paginate'
+
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { DATA_MODE } from '@/config/data-mode'
@@ -150,27 +153,29 @@ export async function updateSchoolAction(
   return { error: null, success: true }
 }
 
-export async function recalculateSchoolQualityAction(schoolId: string): Promise<void> {
+export async function recalculateSchoolQualityAction(schoolId: string): Promise<{ error: string | null }> {
   const auth = await requireAuthorizedCapability('quality:recalculate')
-  if (auth.error !== null) return
+  if (auth.error !== null) return { error: auth.error }
 
-  const thirtyDaysAgo = new Date()
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-  const sinceIso = thirtyDaysAgo.toISOString().split('T')[0]!
+  const sinceIso = await getDaysBeforeAnchor(30)
+  const anchor = await getAnchorDate()
+  const studentCount = () =>
+    auth.supabase
+      .from('students')
+      .select('id', { count: 'exact', head: true })
+      .eq('school_id', schoolId)
+      .eq('data_mode', DATA_MODE)
+      .in('enrollment_status', ACTIVE_ENROLLMENT_STATUSES)
 
-  const [schoolRes, studentsRes, teachersRes, attendanceRes, resourceRes] = await Promise.all([
+  const [schoolRes, studentsRes, coveredRes, teachersRes, attendanceRes, resourceRes] = await Promise.all([
     auth.supabase
       .from('schools')
       .select('id, emis_code, established_year, total_classrooms, has_electricity, has_water, has_latrine')
       .eq('id', schoolId)
       .eq('data_mode', DATA_MODE)
-      .single(),
-    auth.supabase
-      .from('students')
-      .select('id, distance_to_school_km, birth_year', { count: 'exact' })
-      .eq('school_id', schoolId)
-      .eq('data_mode', DATA_MODE)
-      .eq('enrollment_status', 'enrolled'),
+      .maybeSingle(),
+    studentCount(),
+    studentCount().not('distance_to_school_km', 'is', null).not('birth_year', 'is', null),
     auth.supabase
       .from('teachers')
       .select('id', { count: 'exact', head: true })
@@ -192,8 +197,11 @@ export async function recalculateSchoolQualityAction(schoolId: string): Promise<
       .eq('data_mode', DATA_MODE),
   ])
 
+  for (const res of [schoolRes, studentsRes, coveredRes, teachersRes, attendanceRes, resourceRes]) {
+    if (res.error) return { error: res.error.message }
+  }
   const school = schoolRes.data
-  if (!school) return
+  if (!school) return { error: 'School not found' }
 
   const missingFields: string[] = []
   if (!school.emis_code) missingFields.push('emis_code')
@@ -206,11 +214,8 @@ export async function recalculateSchoolQualityAction(schoolId: string): Promise<
   if ((teachersRes.count ?? 0) === 0) missingFields.push('active_teachers')
   if ((resourceRes.count ?? 0) === 0) missingFields.push('resource_events')
 
-  const studentRows = studentsRes.data ?? []
-  const studentFieldCoverage =
-    studentRows.length > 0
-      ? studentRows.filter((s) => s.distance_to_school_km != null && s.birth_year != null).length / studentRows.length
-      : 0
+  const studentTotal = studentsRes.count ?? 0
+  const studentFieldCoverage = studentTotal > 0 ? (coveredRes.count ?? 0) / studentTotal : 0
 
   const completeness = Number(
     Math.min(1, Math.max(0.1, ((9 - missingFields.length) / 9) * 0.75 + studentFieldCoverage * 0.25)).toFixed(3)
@@ -219,17 +224,17 @@ export async function recalculateSchoolQualityAction(schoolId: string): Promise<
   const latestAttendanceDate = attendanceRes.data?.[0]?.event_date
   let stalenessDays = 30
   if (latestAttendanceDate) {
-    const diffMs = Date.now() - new Date(`${latestAttendanceDate}T00:00:00Z`).getTime()
+    const diffMs = new Date(`${anchor}T00:00:00Z`).getTime() - new Date(`${latestAttendanceDate}T00:00:00Z`).getTime()
     stalenessDays = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)))
   }
   const freshness = Number(Math.max(0.2, Math.min(1, 1 - stalenessDays / 45)).toFixed(3))
 
-  const hasStudents = (studentsRes.count ?? 0) > 0
+  const hasStudents = studentTotal > 0
   const hasTeachers = (teachersRes.count ?? 0) > 0
   const consistency = hasStudents && hasTeachers ? 0.95 : hasStudents || hasTeachers ? 0.7 : 0.45
   const composite = Number(((completeness + freshness + consistency) / 3).toFixed(3))
 
-  await auth.supabase.from('data_quality_scores').insert({
+  const { error } = await auth.supabase.from('data_quality_scores').insert({
     entity_type: 'school',
     entity_id: schoolId,
     completeness_score: completeness,
@@ -241,7 +246,9 @@ export async function recalculateSchoolQualityAction(schoolId: string): Promise<
     trigger: 'manual',
     data_mode: DATA_MODE,
   })
+  if (error) return { error: error.message }
 
   revalidatePath(`/schools/${schoolId}`)
   revalidatePath('/dashboard')
+  return { error: null }
 }

@@ -1,6 +1,6 @@
 import { enforcePageCapability } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { listDocuments, formatFileSize, getFileIcon } from '@/features/documents/queries'
 import { DocumentUploader } from '@/features/documents/document-uploader'
 import { DocumentDeleteButton } from '@/features/documents/document-delete-button'
@@ -25,9 +25,9 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
   const sp = await searchParams
   const selectedSchoolId = sp.school_id ?? ''
 
-  const schools = await getSchoolsForAttendance()
+  const schools = await getActiveSchoolOptions()
   const documents = selectedSchoolId
-    ? await listDocuments(selectedSchoolId).catch(() => [])
+    ? await listDocuments(selectedSchoolId)
     : []
 
   const selectedSchool = schools.find((s) => s.id === selectedSchoolId)

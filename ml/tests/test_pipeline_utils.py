@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "ml" / "notebooks"))
@@ -107,3 +108,48 @@ def test_reset_demo_uses_atomic_rpc_and_aborts_cleanly(monkeypatch):
     with pytest.raises(SystemExit):
         generate.reset_demo(failing_client)
     assert failing_client.calls == [("reset_demo_data", {})]
+
+
+def test_psi_detects_binary_feature_shift():
+    train = pd.DataFrame({"has_water": [1.0] * 80 + [0.0] * 20})
+    baseline = compute_feature_baseline(train, ["has_water"])
+    assert compute_psi(baseline["has_water"], train["has_water"]) < 0.01
+    assert compute_psi(baseline["has_water"], pd.Series([0.0] * 80 + [1.0] * 20)) > 0.25
+
+
+def test_rule_indexes_are_bounded_and_ignore_gender():
+    from features import DROPOUT_FEATURES, RULE_INDEXES, rule_contributions
+
+    assert not any("gender" in f for f in DROPOUT_FEATURES)
+    for rules in RULE_INDEXES.values():
+        assert sum(r[0] for r in rules.values()) == 100
+        assert not any("gender" in f for f in rules)
+        best = pd.DataFrame([{f: r[1] for f, r in rules.items()}])
+        worst = pd.DataFrame([{f: r[2] for f, r in rules.items()}])
+        assert rule_contributions(best, rules).sum(axis=1).iloc[0] == 0
+        assert rule_contributions(worst, rules).sum(axis=1).iloc[0] == pytest.approx(100)
+
+
+def test_school_features_and_imputation():
+    from features import fit_imputation, impute, school_features
+
+    df = pd.DataFrame([
+        {"total_enrolled": 100, "total_teachers": 4, "qualified_teachers": 2, "student_teacher_ratio": 25.0,
+         "textbook_stock_estimate": 50.0, "school_attendance_rate_30d": 0.9, "has_electricity": True,
+         "has_water": None, "has_latrine": False},
+        {"total_enrolled": 40, "total_teachers": 0, "qualified_teachers": 0, "student_teacher_ratio": None,
+         "textbook_stock_estimate": None, "school_attendance_rate_30d": 0.7, "has_electricity": False,
+         "has_water": True, "has_latrine": True},
+    ])
+    X = school_features(df)
+    assert X.loc[0, "textbook_per_student"] == 0.5
+    assert X.loc[0, "qualified_teachers_ratio"] == 0.5
+    assert X.loc[1, "student_teacher_ratio"] == 40
+    assert pd.isna(X.loc[0, "has_water"])
+    assert not impute(X, fit_imputation(X)).isna().any().any()
+
+
+def test_risk_index_centers_on_threshold():
+    from features import risk_index
+
+    assert risk_index(np.array([0.2]), 0.2)[0] == pytest.approx(50)

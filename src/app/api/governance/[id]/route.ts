@@ -1,3 +1,5 @@
+import { isUuid } from '@/lib/route-id'
+import { getDecisionReviewers } from '@/features/governance/reviewers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getCallerAuthSession } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
@@ -23,7 +25,8 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const reco = await getRecommendationById(id).catch(() => null)
+  if (!isUuid(id)) return NextResponse.json({ error: 'Recommendation not found' }, { status: 404 })
+  const reco = await getRecommendationById(id)
   if (!reco) {
     return NextResponse.json({ error: 'Recommendation not found' }, { status: 404 })
   }
@@ -89,15 +92,20 @@ export async function GET(
 
   const { data: decisionLog } = await supabase
     .from('ai_decision_logs')
-    .select('decision, justification, override_reason, decided_at, user_profiles(full_name, role)')
+    .select('decision, justification, override_reason, decided_at, decided_by')
     .eq('recommendation_id', id)
+    .order('decided_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
+  const reviewer = decisionLog
+    ? (await getDecisionReviewers(supabase, [decisionLog.decided_by])).get(decisionLog.decided_by) ?? null
+    : null
 
   return NextResponse.json({
     id: reco.id,
     status: reco.status,
     score: reco.score,
-    confidence: reco.completeness_at_inference,
+    confidence: reco.completeness_at_inference ?? reco.confidence,
     band_low: reco.confidence_band_low,
     band_high: reco.confidence_band_high,
     data_sufficiency_note: reco.data_sufficiency_note,
@@ -109,6 +117,6 @@ export async function GET(
     scoreMeta,
     entity,
     canDecide: hasCapability(capabilities, 'governance:decide'),
-    decisionLog: decisionLog ?? null,
+    decisionLog: decisionLog ? { ...decisionLog, user_profiles: reviewer } : null,
   })
 }

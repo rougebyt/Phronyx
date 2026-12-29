@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { DATA_MODE } from '@/config/data-mode'
+import { ACTIVE_ENROLLMENT_STATUSES, fetchAllRows } from '@/lib/supabase/paginate'
 import { sanitizeSearchTerm } from '@/lib/search-filter'
 import { buildScopedUnitOptions, type HierarchyLevelNode, type HierarchyUnitNode } from '@/lib/hierarchy/tree'
 import type { School, SchoolType, OperationalStatus } from '@/types'
@@ -92,19 +93,27 @@ export async function getSchoolById(id: string) {
 export async function getSchoolStats(id: string) {
   const supabase = await createClient()
 
-  const [teachers, students, quality] = await Promise.all([
+  const countStudents = (gender?: 'female' | 'male') => {
+    let q = supabase
+      .from('students')
+      .select('id', { count: 'exact', head: true })
+      .eq('school_id', id)
+      .eq('data_mode', DATA_MODE)
+      .in('enrollment_status', ACTIVE_ENROLLMENT_STATUSES)
+    if (gender) q = q.eq('gender', gender)
+    return q
+  }
+
+  const [teachers, students, female, male, quality] = await Promise.all([
     supabase
       .from('teachers')
-      .select('id, qualification_level, employment_status', { count: 'exact' })
+      .select('id', { count: 'exact', head: true })
       .eq('assigned_school_id', id)
       .eq('data_mode', DATA_MODE)
       .eq('is_active', true),
-    supabase
-      .from('students')
-      .select('id, gender, grade_level, enrollment_status', { count: 'exact' })
-      .eq('school_id', id)
-      .eq('data_mode', DATA_MODE)
-      .eq('enrollment_status', 'enrolled'),
+    countStudents(),
+    countStudents('female'),
+    countStudents('male'),
     supabase
       .from('data_quality_scores')
       .select('completeness_score, freshness_score, consistency_score, composite_score, missing_fields, scored_at')
@@ -115,9 +124,8 @@ export async function getSchoolStats(id: string) {
       .maybeSingle(),
   ])
 
-  const studentData = students.data ?? []
-  const femaleCount = studentData.filter((s) => s.gender === 'female').length
-  const maleCount = studentData.filter((s) => s.gender === 'male').length
+  const femaleCount = female.count ?? 0
+  const maleCount = male.count ?? 0
 
   return {
     total_teachers: teachers.count ?? 0,
@@ -136,7 +144,7 @@ export async function getOrganizationalUnitsForSelect() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const [profileRes, unitsRes, levelsRes] = await Promise.all([
+  const [profileRes, units, levels] = await Promise.all([
     user
       ? supabase
           .from('user_profiles')
@@ -144,24 +152,29 @@ export async function getOrganizationalUnitsForSelect() {
           .eq('id', user.id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
-    supabase
-      .from('organizational_units')
-      .select('id, organization_id, parent_unit_id, level_id, name, code, is_active')
-      .eq('is_active', true)
-      .order('name', { ascending: true }),
-    supabase
-      .from('organizational_levels')
-      .select('id, organization_id, name, label, sort_order')
-      .eq('is_active', true),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('organizational_units')
+        .select('id, organization_id, parent_unit_id, level_id, name, code, is_active')
+        .eq('is_active', true)
+        .order('name', { ascending: true })
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('organizational_levels')
+        .select('id, organization_id, name, label, sort_order')
+        .eq('is_active', true)
+        .order('id')
+        .range(from, to)
+    ),
   ])
-
-  if (unitsRes.error) throw new Error(unitsRes.error.message)
-  if (levelsRes.error) throw new Error(levelsRes.error.message)
 
   const profile = profileRes.data
   const scoped = buildScopedUnitOptions(
-    (unitsRes.data ?? []) as HierarchyUnitNode[],
-    (levelsRes.data ?? []) as HierarchyLevelNode[],
+    units as HierarchyUnitNode[],
+    levels as HierarchyLevelNode[],
     {
       organizationId: profile?.role === 'super_admin' ? null : (profile?.organization_id ?? null),
       rootUnitId: profile?.role === 'super_admin' ? null : (profile?.unit_id ?? null),
@@ -175,4 +188,18 @@ export async function getOrganizationalUnitsForSelect() {
     code: u.code,
     path: u.path,
   }))
+}
+
+export async function getActiveSchoolOptions() {
+  const supabase = await createClient()
+  return fetchAllRows((from, to) =>
+    supabase
+      .from('schools')
+      .select('id, name, school_type')
+      .eq('data_mode', DATA_MODE)
+      .eq('operational_status', 'active')
+      .order('name', { ascending: true })
+      .order('id')
+      .range(from, to)
+  )
 }

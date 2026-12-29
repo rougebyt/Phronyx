@@ -1,51 +1,40 @@
 import { createClient } from '@/lib/supabase/server'
+import { fetchAllRows } from '@/lib/supabase/paginate'
+import { isUuid } from '@/lib/route-id'
 import { DATA_MODE } from '@/config/data-mode'
-import type { SimulationInput, SimulationWeights } from './engine'
-import type { ShapDriver } from '@/types'
+import type { SensitivityCurves, SimulationInput } from './engine'
 
 export async function getSchoolsForSimulation() {
   const supabase = await createClient()
-
-  const { data, error } = await supabase
-    .from('schools')
-    .select('id, name, school_type')
-    .eq('data_mode', DATA_MODE)
-    .eq('operational_status', 'active')
-    .order('name', { ascending: true })
-
-  if (error) throw new Error(error.message)
-  return data ?? []
+  return fetchAllRows((from, to) =>
+    supabase
+      .from('schools')
+      .select('id, name, school_type')
+      .eq('data_mode', DATA_MODE)
+      .eq('operational_status', 'active')
+      .order('name', { ascending: true })
+      .order('id')
+      .range(from, to)
+  )
 }
 
-function calibrateWeightsFromShap(
-  drivers: ShapDriver[] | null,
-  defaults: SimulationWeights,
-  scaleFactor: number
-): Partial<SimulationWeights> {
-  if (!drivers || drivers.length === 0) return {}
-  const maxAbs = Math.max(...drivers.map((d) => Math.abs(d.value)), 0.0001)
-  const overrides: Partial<SimulationWeights> = {}
-
-  for (const key of Object.keys(defaults) as Array<keyof SimulationWeights>) {
-    const match = drivers.find((d) => d.feature === key)
-    if (match) {
-      const normalized = Math.min(1.5, Math.max(0.5, 0.75 + (Math.abs(match.value) / maxAbs) * scaleFactor))
-      overrides[key] = Number((defaults[key] * normalized).toFixed(3))
-    }
-  }
-  return overrides
+function readCurves(raw: unknown): SensitivityCurves | null {
+  const curves = (raw as { sensitivity?: SensitivityCurves } | null)?.sensitivity
+  if (!curves || !Array.isArray(curves.teachers) || !Array.isArray(curves.textbooks)) return null
+  return curves
 }
 
 export async function getSchoolSimulationInput(school_id: string): Promise<SimulationInput | null> {
+  if (!isUuid(school_id)) return null
   const supabase = await createClient()
 
-  const [schoolResult, aggResult, performanceModelResult, resourceModelResult] = await Promise.all([
+  const [schoolResult, aggResult, performance, resource] = await Promise.all([
     supabase
       .from('schools')
       .select('id, name, has_electricity, has_water')
       .eq('id', school_id)
       .eq('data_mode', DATA_MODE)
-      .single(),
+      .maybeSingle(),
     supabase
       .from('mv_school_aggregate_features')
       .select('*')
@@ -56,58 +45,28 @@ export async function getSchoolSimulationInput(school_id: string): Promise<Simul
     getLatestSchoolRecommendation(supabase, school_id, 'resource_allocation'),
   ])
 
-  if (schoolResult.error || !schoolResult.data) return null
-
+  if (schoolResult.error) throw new Error(schoolResult.error.message)
+  if (aggResult.error) throw new Error(aggResult.error.message)
   const school = schoolResult.data
   const agg = aggResult.data
-
-  const toFloat = (val: unknown, fallback: number): number =>
-    Number.isFinite(Number(val)) ? Number(val) : fallback
-
-  const toInt = (val: unknown, fallback: number): number =>
-    Number.isFinite(Number(val)) ? Math.trunc(Number(val)) : fallback
-
-  const perfOverrides = calibrateWeightsFromShap(
-    performanceModelResult?.shap_drivers ?? null,
-    {
-      student_teacher_ratio: -0.35,
-      textbook_per_student: 0.28,
-      school_attendance_rate_30d: 0.40,
-      has_electricity: 0.15,
-      has_water: 0.12,
-    },
-    0.5
-  )
-
-  const resOverrides = calibrateWeightsFromShap(
-    resourceModelResult?.shap_drivers ?? null,
-    {
-      student_teacher_ratio: 0.30,
-      textbook_per_student: -0.35,
-      school_attendance_rate_30d: -0.25,
-      has_electricity: -0.20,
-      has_water: -0.15,
-    },
-    0.5
-  )
-
-  const hasShap = Object.keys(perfOverrides).length > 0 || Object.keys(resOverrides).length > 0
+  if (!school || !agg || !performance || !resource) return null
 
   return {
     school_id: school.id,
     school_name: school.name,
-    current_student_teacher_ratio: toFloat(agg?.student_teacher_ratio, 25),
-    current_textbook_stock: toFloat(agg?.textbook_stock_estimate, 50),
-    current_attendance_rate: toFloat(agg?.school_attendance_rate_30d, 0.75),
-    current_performance_score: performanceModelResult?.score ?? 65,
-    current_resource_priority_score: resourceModelResult?.score ?? 50,
-    total_enrolled: toInt(agg?.total_enrolled, 100),
-    total_teachers: toInt(agg?.total_teachers, 5),
+    current_student_teacher_ratio: agg.student_teacher_ratio,
+    current_textbook_stock: Math.max(0, agg.textbook_stock_estimate ?? 0),
+    current_attendance_rate: agg.school_attendance_rate_30d,
+    current_performance_score: performance.score,
+    current_resource_priority_score: resource.score,
+    total_enrolled: agg.total_enrolled ?? 0,
+    total_teachers: agg.total_teachers ?? 0,
     has_electricity: school.has_electricity,
     has_water: school.has_water,
-    performance_weights: perfOverrides,
-    resource_weights: resOverrides,
-    weights_source: hasShap ? 'model_shap' : 'baseline',
+    performance_curves: readCurves(performance.raw_output),
+    resource_curves: readCurves(resource.raw_output),
+    performance_confidence: performance.confidence,
+    performance_error: performance.mae,
   }
 }
 
@@ -115,13 +74,15 @@ async function getLatestSchoolRecommendation(
   supabase: Awaited<ReturnType<typeof createClient>>,
   school_id: string,
   model_name: 'school_performance' | 'resource_allocation'
-): Promise<{ score: number; shap_drivers: ShapDriver[] | null } | null> {
+) {
   const { data: model, error: modelError } = await supabase
     .from('model_registry')
-    .select('id')
+    .select('id, metrics')
     .eq('model_name', model_name)
     .eq('data_mode', DATA_MODE)
     .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
 
   if (modelError) throw new Error(modelError.message)
@@ -129,7 +90,7 @@ async function getLatestSchoolRecommendation(
 
   const { data, error } = await supabase
     .from('ai_recommendations')
-    .select('score, shap_drivers')
+    .select('score, confidence, raw_output')
     .eq('model_id', model.id)
     .eq('entity_id', school_id)
     .eq('entity_type', 'school')
@@ -140,8 +101,6 @@ async function getLatestSchoolRecommendation(
 
   if (error) throw new Error(error.message)
   if (!data) return null
-  return {
-    score: data.score,
-    shap_drivers: Array.isArray(data.shap_drivers) ? (data.shap_drivers as ShapDriver[]) : null,
-  }
+  const mae = (model.metrics as { mae?: unknown } | null)?.mae
+  return { ...data, mae: typeof mae === 'number' ? mae : null }
 }

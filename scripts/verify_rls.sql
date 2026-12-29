@@ -234,6 +234,51 @@ begin
     raise exception 'Expected Storage UPDATE WITH CHECK to prevent moving demo object to operational school path';
   end if;
 
+  -- 4b. Atomic decisions and history triggers
+  insert into students (school_id, full_name, grade_level, enrollment_date, data_mode)
+  values (v_sch1a_demo, 'RLS Student', 3, current_date, 'demo');
+  if not exists (select 1 from enrollment_events where school_id = v_sch1a_demo and event_type = 'initial_enrollment') then
+    raise exception 'Expected enrollment history to be written with the student';
+  end if;
+
+  v_rejected := false;
+  begin
+    update ai_recommendations set score = 1 where id = v_reco_id;
+  exception
+    when insufficient_privilege then v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Reviewers must not be able to edit recommendation scores';
+  end if;
+
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  declare v_reco2 uuid;
+  begin
+    insert into ai_recommendations (model_id, entity_type, entity_id, score, confidence, data_mode)
+    values (v_model_shared, 'school', v_sch1a_demo, 80, 0.9, 'demo') returning id into v_reco2;
+    perform set_config('request.jwt.claim.sub', v_org2_admin::text, true);
+    set local role authenticated;
+    v_rejected := false;
+    begin
+      perform decide_recommendations(array[v_reco2], 'approved', 'Cross tenant decision attempt');
+    exception when raise_exception then v_rejected := true;
+    end;
+    if not v_rejected then raise exception 'Out-of-scope decisions must be rejected'; end if;
+    if exists (select 1 from ai_decision_logs where id = v_log_id) then
+      raise exception 'Decision logs must not be visible across tenants';
+    end if;
+
+    perform set_config('request.jwt.claim.sub', v_admin_zone1a::text, true);
+    perform decide_recommendations(array[v_reco2], 'approved', 'Verified atomic decision');
+    set constraints all immediate;
+    if not exists (select 1 from ai_recommendations where id = v_reco2 and status = 'approved')
+       or not exists (select 1 from ai_decision_logs where recommendation_id = v_reco2) then
+      raise exception 'Expected atomic decision to update status and log';
+    end if;
+    set constraints all deferred;
+  end;
+
   -- 5. Model registry & monitoring organization_id ownership isolation
   perform set_config('request.jwt.claim.sub', v_org2_admin::text, true);
   select count(*) into v_model_count from model_registry where id in (v_model_shared, v_model_org1, v_model_org2);
@@ -267,6 +312,11 @@ begin
   select count(*) into v_model_count from model_registry where id in (v_model_shared, v_model_org1);
   if v_model_count <> 0 then
     raise exception 'Teacher must not be able to read model_registry directly';
+  end if;
+
+  if exists (select 1 from ai_recommendations where id = v_reco_id)
+     or exists (select 1 from ai_decision_logs where id = v_log_id) then
+    raise exception 'Teacher must not read AI recommendations or decision logs';
   end if;
 
   -- 7. Atomic reset_demo_data(): reset privileges back to owner and test both abort and clean reset

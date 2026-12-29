@@ -5,7 +5,7 @@ import {
   getPendingRecommendations,
   getAuditLog,
 } from '@/features/governance/queries'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { PendingQueueTable } from '@/features/governance/pending-queue-table'
 import { DebouncedSearchInput } from '@/components/shared/debounced-search-input'
@@ -41,7 +41,7 @@ const MODEL_LABELS: Record<string, string> = {
   teacher_demand_forecast: 'Teacher Demand',
 }
 
-const VALID_TIERS: TriageTier[] = ['urgent', 'watch', 'routine']
+const VALID_TIERS: TriageTier[] = ['urgent', 'watch']
 const VALID_SORTS: GovernanceSort[] = ['urgency', 'score_desc', 'score_asc', 'newest']
 const VALID_DECISIONS = ['approved', 'overridden', 'dismissed'] as const
 
@@ -58,7 +58,7 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
 
   const [summary, schools, pending, auditLog] = await Promise.all([
     getGovernanceSummary(),
-    tab === 'pending' ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
+    tab === 'pending' ? getActiveSchoolOptions() : Promise.resolve([]),
     tab === 'pending'
       ? getPendingRecommendations({
           page,
@@ -105,7 +105,7 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
           Governance
         </h2>
         <p className="text-slate-500 text-sm mt-1">
-          Human oversight of AI recommendations - all decisions are permanently audited
+          Human oversight of watch and urgent recommendations. Routine scores stay in AI Insights, and every decision is permanently audited.
         </p>
       </div>
 
@@ -155,7 +155,7 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
       {tab === 'pending' && (
         <>
           {/* Clickable triage buckets */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {[
               {
                 key: 'urgent' as const,
@@ -172,14 +172,6 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
                 count: summary.watch,
                 activeClass: 'border-amber-500/40 bg-amber-500/15',
                 textClass: 'text-amber-400',
-              },
-              {
-                key: 'routine' as const,
-                label: 'Routine / Strong',
-                sub: '<50 risk/need or 70+ school performance',
-                count: summary.routine,
-                activeClass: 'border-emerald-500/40 bg-emerald-500/15',
-                textClass: 'text-emerald-400',
               },
             ].map((bucket) => {
               const isSelected = tier === bucket.key
@@ -243,7 +235,6 @@ export default async function GovernancePage({ searchParams }: GovernancePagePro
               <option value="">All Priority Tiers</option>
               <option value="urgent">Urgent Priority</option>
               <option value="watch">Watchlist (50–69)</option>
-              <option value="routine">Routine / Strong</option>
             </select>
             <select
               name="sort"

@@ -76,14 +76,6 @@ export async function createTeacherAction(
     return { error: `Failed to add teacher: ${error?.message ?? 'Unknown error'}`, success: false }
   }
 
-  await auth.supabase.from('teacher_assignment_events').insert({
-    teacher_id: created.id,
-    school_id: parsed.data.assigned_school_id,
-    effective_date: new Date().toISOString().split('T')[0]!,
-    assignment_type: 'primary_assignment',
-    data_mode: DATA_MODE,
-  })
-
   revalidatePath('/teachers')
   revalidatePath('/dashboard')
   revalidatePath(`/schools/${parsed.data.assigned_school_id}`)
@@ -150,29 +142,6 @@ export async function updateTeacherAction(
 
   if (error) {
     return { error: `Failed to update teacher: ${error.message}`, success: false }
-  }
-
-  const today = new Date().toISOString().split('T')[0]!
-  if (current.assigned_school_id !== parsed.data.assigned_school_id) {
-    await auth.supabase
-      .from('teacher_assignment_events')
-      .update({ end_date: today })
-      .eq('teacher_id', parsed.data.id)
-      .is('end_date', null)
-
-    await auth.supabase.from('teacher_assignment_events').insert({
-      teacher_id: parsed.data.id,
-      school_id: parsed.data.assigned_school_id,
-      effective_date: today,
-      assignment_type: 'transfer',
-      data_mode: DATA_MODE,
-    })
-  } else if (parsed.data.employment_status === 'terminated' && current.employment_status !== 'terminated') {
-    await auth.supabase
-      .from('teacher_assignment_events')
-      .update({ end_date: today })
-      .eq('teacher_id', parsed.data.id)
-      .is('end_date', null)
   }
 
   revalidatePath('/teachers')

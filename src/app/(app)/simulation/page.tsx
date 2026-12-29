@@ -17,7 +17,7 @@ export default async function SimulationPage({ searchParams }: SimulationPagePro
   const selectedSchoolId = sp.school_id ?? ''
 
   const simulationInput = selectedSchoolId
-    ? await getSchoolSimulationInput(selectedSchoolId).catch(() => null)
+    ? await getSchoolSimulationInput(selectedSchoolId)
     : null
 
   return (
@@ -75,12 +75,12 @@ export default async function SimulationPage({ searchParams }: SimulationPagePro
               </p>
             </div>
           </div>
-          <PolicySimulator input={simulationInput} />
+          <PolicySimulator key={simulationInput.school_id} input={simulationInput} />
         </>
       ) : selectedSchoolId ? (
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-10 text-center">
           <p className="text-slate-500 text-sm">Could not load simulation data for this school.</p>
-          <p className="text-slate-600 text-xs mt-1">Ensure the school has aggregate feature data available.</p>
+          <p className="text-slate-600 text-xs mt-1">This school needs stored performance and resource scores from the offline inference job.</p>
         </div>
       ) : (
         <div className="rounded-2xl border border-white/5 bg-[#0d1117] p-12 text-center">
@@ -89,7 +89,7 @@ export default async function SimulationPage({ searchParams }: SimulationPagePro
           </svg>
           <p className="text-slate-400 text-sm font-medium">Select a school to begin simulation</p>
           <p className="text-slate-600 text-xs mt-1 max-w-sm mx-auto">
-            Choose a school above to model the projected impact of teacher redistribution,
+            Choose a school above to model the projected impact of additional teachers,
             textbook supply, attendance outreach, and infrastructure interventions.
           </p>
         </div>

@@ -23,8 +23,8 @@ export const RESOURCE_TYPE_LABELS: Record<string, string> = {
 export const EVENT_TYPE_LABELS: Record<string, string> = {
   delivery: 'Delivery',
   issue: 'Issued',
-  transfer: 'Transfer',
-  maintenance: 'Maintenance',
+  transfer: 'Transfer (no stock change)',
+  maintenance: 'Maintenance (no stock change)',
   loss: 'Loss',
   return: 'Return',
 }

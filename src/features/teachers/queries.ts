@@ -125,7 +125,8 @@ export async function getSchoolTeacherStats(school_id: string) {
   const byStatus: Record<string, number> = {}
 
   for (const t of teachers) {
-    byQual[t.qualification_level] = (byQual[t.qualification_level] ?? 0) + 1
+    const qualification = t.qualification_level ?? 'unspecified'
+    byQual[qualification] = (byQual[qualification] ?? 0) + 1
     byStatus[t.employment_status] = (byStatus[t.employment_status] ?? 0) + 1
   }
 

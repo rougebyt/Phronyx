@@ -1,3 +1,4 @@
+import { requireUuid } from '@/lib/route-id'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getRecommendationById } from '@/features/ai-core/queries'
@@ -8,6 +9,7 @@ import { enforcePageCapability } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
 import { getModelScoreMeta } from '@/features/ai-core/model-meta'
 import { createClient } from '@/lib/supabase/server'
+import { getDecisionReviewers } from '@/features/governance/reviewers'
 
 interface RecommendationDetailPageProps {
   params: Promise<{ id: string }>
@@ -16,27 +18,27 @@ interface RecommendationDetailPageProps {
 const MODEL_DESCRIPTIONS: Record<string, { title: string; description: string; entity_label: string }> = {
   dropout_indicator: {
     title:        'Dropout Risk Indicator',
-    description:  'Probability that this student will drop out based on attendance patterns, academic performance, and school context.',
+    description:  'Relative dropout risk estimated from attendance patterns, exam results, and school context.',
     entity_label: 'Student',
   },
   school_performance: {
-    title:        'School Performance Forecast',
-    description:  'Predicted exam pass rate for this school based on teacher quality, attendance, and resource availability.',
+    title:        'School Performance Estimate',
+    description:  'Estimated exam pass rate for this school based on staffing, attendance, and available resources.',
     entity_label: 'School',
   },
   equity_gap_analyzer: {
     title:        'Equity Gap Indicator',
-    description:  'Likelihood that this student is underserved based on gender, distance, attendance, and facility access.',
+    description:  'Rule-based measure of disadvantage from distance, attendance, exam results, and school facilities.',
     entity_label: 'Student',
   },
   resource_allocation: {
     title:        'Resource Allocation Priority',
-    description:  'Urgency score for resource allocation to this school based on textbook stock, teacher ratios, and facilities.',
+    description:  'Rule-based resource need for this school from textbook stock, staffing, attendance, and facilities.',
     entity_label: 'School',
   },
   teacher_demand_forecast: {
-    title:        'Teacher Demand Forecast',
-    description:  'Estimated teacher shortage severity for this school based on enrollment, staffing ratios, and facility context.',
+    title:        'Teacher Demand Index',
+    description:  'Rule-based teacher shortage measure from students per teacher and the share of qualified teachers.',
     entity_label: 'School',
   },
 }
@@ -44,12 +46,13 @@ const MODEL_DESCRIPTIONS: Record<string, { title: string; description: string; e
 export default async function RecommendationDetailPage({ params }: RecommendationDetailPageProps) {
   const { capabilities } = await enforcePageCapability(['ai:view', 'governance:view'])
   const canDecide = hasCapability(capabilities, 'governance:decide')
-  const { id } = await params
+  const id = requireUuid((await params).id)
 
-  const reco = await getRecommendationById(id).catch(() => null)
+  const reco = await getRecommendationById(id)
   if (!reco) notFound()
 
-  const modelRegistry = reco.model_registry as { model_name?: string; model_version?: string; algorithm?: string } | null
+  const modelRegistry = reco.model_registry
+  const rawOutput = (reco.raw_output ?? {}) as { probability?: number }
   const modelInfo = MODEL_DESCRIPTIONS[modelRegistry?.model_name ?? ''] ?? {
     title:        'AI Decision Support Insight',
     description:  'AI-generated insight requiring human review.',
@@ -95,11 +98,17 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
   // Get existing decision log if resolved
   const { data: decisionLog } = await supabase
     .from('ai_decision_logs')
-    .select('*, user_profiles(full_name, role)')
+    .select('*')
     .eq('recommendation_id', id)
+    .order('decided_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
+  const reviewer = decisionLog
+    ? (await getDecisionReviewers(supabase, [decisionLog.decided_by])).get(decisionLog.decided_by)
+    : null
 
   const isPending = reco.status === 'pending_review'
+  const statusLabel = isPending ? (reco.requires_review ? 'needs review' : 'current') : reco.status
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -128,7 +137,7 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
               reco.status === 'overridden'     ? 'bg-blue-500/10 border-blue-500/20 text-blue-400' :
               'bg-white/5 border-white/10 text-slate-500'
             }`}>
-              {reco.status.replace('_', ' ')}
+              {statusLabel}
             </span>
           </div>
           <p className="text-slate-500 text-sm">{modelInfo.description}</p>
@@ -156,9 +165,14 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
               </div>
               <p className="text-slate-400 text-xs">{scoreMeta.scoreUnitLabel}</p>
               <p className="text-slate-500 text-[11px] leading-relaxed">{scoreMeta.scaleHint}</p>
+              {typeof rawOutput.probability === 'number' && (
+                <p className="text-slate-400 text-xs">
+                  Estimated dropout probability: {(rawOutput.probability * 100).toFixed(1)}%
+                </p>
+              )}
               {reco.confidence_band_low != null && reco.confidence_band_high != null && (
                 <p className="text-slate-600 text-xs">
-                  Range: {reco.confidence_band_low.toFixed(0)}-{reco.confidence_band_high.toFixed(0)}
+                  Estimated range: {reco.confidence_band_low.toFixed(0)}-{reco.confidence_band_high.toFixed(0)}
                 </p>
               )}
               {reco.completeness_at_inference != null && (
@@ -184,6 +198,9 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
             <p className="text-white text-sm">{modelRegistry?.model_name}</p>
             <p className="text-slate-500 text-xs">v{modelRegistry?.model_version}</p>
             <p className="text-slate-600 text-xs capitalize">{modelRegistry?.algorithm?.replace(/_/g, ' ')}</p>
+            {modelRegistry?.training_source && (
+              <p className="text-slate-600 text-xs capitalize">Data source: {modelRegistry.training_source}</p>
+            )}
             <p className="text-slate-700 text-xs">
               Generated {new Date(reco.generated_at).toLocaleDateString('en-GB', {
                 day: 'numeric', month: 'short', year: 'numeric'
@@ -232,6 +249,7 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
                 drivers={reco.shap_drivers}
                 maxDrivers={7}
                 higherIsBetter={scoreMeta.higherIsBetter}
+                algorithm={modelRegistry?.algorithm}
               />
             </div>
           )}
@@ -249,7 +267,7 @@ export default async function RecommendationDetailPage({ params }: Recommendatio
                   {decisionLog.decision.charAt(0).toUpperCase() + decisionLog.decision.slice(1)}
                 </span>
                 <span className="text-slate-500 text-xs">
-                  by {(decisionLog.user_profiles as { full_name?: string } | null)?.full_name ?? 'Unknown'} ·{' '}
+                  by {reviewer?.full_name ?? 'Unknown'} ·{' '}
                   {new Date(decisionLog.decided_at).toLocaleDateString('en-GB', {
                     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
                   })}

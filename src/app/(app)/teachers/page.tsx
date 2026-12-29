@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { getTeachers } from '@/features/teachers/queries'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { AddTeacherModal } from '@/features/teachers/add-teacher-modal'
 import { enforcePageCapability } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
@@ -59,7 +59,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps) 
       employment_status: sp.status,
       school_id: sp.school_id,
     }),
-    canCreate || true ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
+    getActiveSchoolOptions(),
   ])
 
   return (

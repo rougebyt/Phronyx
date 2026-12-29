@@ -31,7 +31,7 @@ export default async function UsersAndAccessPage({ searchParams }: AccessPagePro
           ? 'users'
           : 'hierarchy'
 
-  const adminData = await getSettingsAdminData(
+  const { adminData, loadError } = await getSettingsAdminData(
     {
       id: userId,
       role: profile.role,
@@ -40,7 +40,9 @@ export default async function UsersAndAccessPage({ searchParams }: AccessPagePro
       school_id: profile.school_id,
     },
     capabilities
-  ).catch(() => ({
+  ).then((adminData) => ({ adminData, loadError: null as string | null })).catch((err: unknown) => ({
+    loadError: err instanceof Error ? err.message : 'Unknown error',
+    adminData: {
     managedUsers: [],
     scopeOptions: {
       organizations: [],
@@ -49,6 +51,7 @@ export default async function UsersAndAccessPage({ searchParams }: AccessPagePro
       hierarchyUnits: [],
       orgRoleTemplates: [],
       schools: [],
+    },
     },
   }))
 
@@ -68,6 +71,12 @@ export default async function UsersAndAccessPage({ searchParams }: AccessPagePro
           Manage delegated accounts, tailor role policy templates, and administer organizational branches
         </p>
       </div>
+
+      {loadError && (
+        <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          Could not load access data: {loadError}
+        </p>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center flex-wrap gap-1 bg-white/5 rounded-xl p-1 w-fit">

@@ -1,202 +1,58 @@
-"""
-Education Platform - School Performance Forecast Model
-Evaluated out-of-fold on real schools (with fold-local augmentation) so
-cross-validation metrics are leak-free and realistic.
-"""
+"""Train the offline school exam pass-rate model."""
 
-import json
-import os
-from datetime import date
-from pathlib import Path
-
-import joblib
 import numpy as np
-import pandas as pd
-import shap
-import xgboost as xgb
-from dotenv import load_dotenv
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import KFold
-from supabase import create_client
 
-from db_utils import compute_feature_baseline, fetch_all_rows
-
-load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env.local")
-
-SUPABASE_URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"]
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-DATA_MODE = "demo"
-MODEL_NAME = "school_performance"
-MODEL_VERSION = "1.0.0"
-ARTIFACT_DIR = Path(__file__).parent.parent / "artifacts"
-ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-
-FEATURE_COLUMNS = [
-    "total_enrolled",
-    "enrolled_female",
-    "gender_parity_index",
-    "total_teachers",
-    "qualified_teachers",
-    "student_teacher_ratio",
-    "school_attendance_rate_30d",
-    "textbook_stock_estimate",
-    "has_electricity",
-    "has_water",
-    "has_latrine",
-]
-
-TARGET_COLUMN = "avg_pass_rate"
-
-
-def augment_training_fold(X_fold: pd.DataFrame, y_fold: pd.Series, copies: int = 5, seed: int = 42):
-    rng = np.random.default_rng(seed)
-    X_parts = [X_fold]
-    y_parts = [y_fold]
-    numeric_cols = ["student_teacher_ratio", "school_attendance_rate_30d", "textbook_stock_estimate"]
-    for _ in range(copies):
-        X_aug = X_fold.copy()
-        for col in numeric_cols:
-            std = float(X_fold[col].std())
-            if std > 0:
-                X_aug[col] = X_aug[col] + rng.normal(0, std * 0.08, len(X_aug))
-        y_aug = np.clip(y_fold + rng.normal(0, 0.02, len(y_fold)), 0.1, 0.99)
-        X_parts.append(X_aug)
-        y_parts.append(pd.Series(y_aug, index=y_fold.index))
-    return pd.concat(X_parts, ignore_index=True), pd.concat(y_parts, ignore_index=True)
-
-
-def make_model() -> xgb.XGBRegressor:
-    return xgb.XGBRegressor(
-        n_estimators=120,
-        max_depth=3,
-        learning_rate=0.05,
-        subsample=0.85,
-        colsample_bytree=0.85,
-        reg_lambda=2.0,
-        reg_alpha=0.3,
-        random_state=42,
-        n_jobs=-1,
-    )
+from db_utils import connect, data_mode, load_frame, register_model
+from features import PERFORMANCE_FEATURES, PerformanceModel, fit_imputation, impute, school_features
 
 
 def main() -> None:
-    print("=" * 55)
-    print("Education Platform - School Performance Forecast Training")
-    print("=" * 55)
+    sb = connect()
+    mode = data_mode()
+    schools = load_frame(sb, "mv_school_aggregate_features", mode)
+    outcomes = load_frame(sb, "academic_outcome_events", mode, "school_id,term_id,score,is_absent")
+    if schools.empty or outcomes.empty:
+        raise SystemExit("School performance training needs schools and exam results.")
 
-    sb = create_client(SUPABASE_URL, SUPABASE_KEY)
+    outcomes = outcomes[~outcomes["is_absent"].astype(bool) & outcomes["score"].notna()].copy()
+    latest = outcomes.groupby("school_id")["term_id"].transform("max")
+    outcomes = outcomes[outcomes["term_id"] == latest]
+    pass_rate = (outcomes["score"].astype(float) >= 50).groupby(outcomes["school_id"]).mean()
 
-    print("\n[1/5] Loading school aggregate features...")
-    rows = fetch_all_rows(
-        sb,
-        "mv_school_aggregate_features",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE),
-    )
-    school_df = pd.DataFrame(rows)
-    print(f"      Loaded {len(school_df)} school rows")
+    df = schools[schools["school_id"].isin(pass_rate.index)].reset_index(drop=True)
+    if len(df) < 8:
+        raise SystemExit("School performance training needs at least 8 schools with exam results.")
+    y = df["school_id"].map(pass_rate).to_numpy(dtype=float)
+    raw = school_features(df)
 
-    print("\n[2/5] Computing school-level pass rates...")
-    outcome_rows = fetch_all_rows(
-        sb,
-        "academic_outcome_events",
-        columns="school_id, score",
-        configure_query=lambda q: q.eq("data_mode", DATA_MODE).not_.is_("score", "null"),
-    )
-    outcomes_df = pd.DataFrame(outcome_rows)
-    if len(outcomes_df) > 0:
-        outcomes_df["passed"] = outcomes_df["score"] >= 50
-        pass_rates = outcomes_df.groupby("school_id")["passed"].mean().reset_index()
-        pass_rates.columns = ["school_id", TARGET_COLUMN]
-        school_df = school_df.merge(pass_rates, on="school_id", how="left")
-    else:
-        school_df[TARGET_COLUMN] = np.nan
+    oof = np.zeros(len(df))
+    for train_idx, test_idx in KFold(n_splits=min(5, len(df)), shuffle=True, random_state=42).split(raw):
+        values = fit_imputation(raw.iloc[train_idx])
+        model = PerformanceModel().fit(impute(raw.iloc[train_idx], values), y[train_idx])
+        oof[test_idx] = model.predict(impute(raw.iloc[test_idx], values))
 
-    missing_mask = school_df[TARGET_COLUMN].isna()
-    if missing_mask.any():
-        school_df.loc[missing_mask, TARGET_COLUMN] = np.clip(
-            0.65 + np.random.default_rng(42).normal(0, 0.12, missing_mask.sum()), 0.2, 0.98
-        )
-
-    print("\n[3/5] Engineering features...")
-    for col in ["has_electricity", "has_water", "has_latrine"]:
-        school_df[col] = school_df[col].map({True: 1, False: 0, 1: 1, 0: 0}).fillna(0.5)
-
-    for col in FEATURE_COLUMNS:
-        if col in school_df.columns:
-            school_df[col] = pd.to_numeric(school_df[col], errors="coerce")
-            median_val = school_df[col].median()
-            school_df[col] = school_df[col].fillna(0 if pd.isna(median_val) else median_val)
-        else:
-            school_df[col] = 0
-
-    X = school_df[FEATURE_COLUMNS].copy()
-    y = school_df[TARGET_COLUMN].copy()
-
-    print("\n[4/5] Out-of-fold evaluation & final XGBoost fit...")
-    n_splits = min(5, max(2, len(X)))
-    kf = KFold(n_splits=n_splits, shuffle=True, random_state=42)
-    oof_preds = np.zeros(len(X))
-    for fold_idx, (train_idx, val_idx) in enumerate(kf.split(X)):
-        X_tr, y_tr = augment_training_fold(X.iloc[train_idx], y.iloc[train_idx], copies=5, seed=42 + fold_idx)
-        fold_model = make_model()
-        fold_model.fit(X_tr, y_tr, verbose=False)
-        oof_preds[val_idx] = fold_model.predict(X.iloc[val_idx])
-
-    mae = mean_absolute_error(y, oof_preds)
-    rmse = float(np.sqrt(mean_squared_error(y, oof_preds)))
-    r2 = float(r2_score(y, oof_preds))
-    r2_clamped = round(max(0.0, min(1.0, r2)), 4)
-
-    X_full_aug, y_full_aug = augment_training_fold(X, y, copies=6, seed=42)
-    model = make_model()
-    model.fit(X_full_aug, y_full_aug, verbose=False)
-
-    print(f"      OOF MAE: {mae:.4f} | OOF RMSE: {rmse:.4f} | OOF R²: {r2:.4f}")
-
-    print("\n[5/5] Computing SHAP values...")
-    explainer = shap.TreeExplainer(model)
-    shap_values = explainer.shap_values(X)
-    mean_shap = pd.Series(np.abs(shap_values).mean(axis=0), index=FEATURE_COLUMNS).sort_values(ascending=False)
-
-    model_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}.joblib"
-    joblib.dump(model, model_path)
-
-    meta = {
-        "model_name": MODEL_NAME,
-        "model_version": MODEL_VERSION,
-        "algorithm": "xgboost_regressor",
-        "data_mode": DATA_MODE,
-        "training_source": "synthetic",
-        "training_date": date.today().isoformat(),
-        "training_rows": len(X_full_aug),
-        "feature_columns": FEATURE_COLUMNS,
-        "target_variable": TARGET_COLUMN,
-        "metrics": {"mae": round(mae, 4), "rmse": round(rmse, 4), "r2": round(r2, 4)},
-        "shap_feature_importance": {k: round(float(v), 6) for k, v in mean_shap.items()},
-        "feature_baseline": compute_feature_baseline(X, FEATURE_COLUMNS),
+    metrics = {
+        "kind": "regressor",
+        "r2": round(float(r2_score(y, oof)), 4),
+        "mae": round(float(mean_absolute_error(y, oof)), 4),
+        "validation": "held-out schools (cross-validation)",
     }
-    meta_path = ARTIFACT_DIR / f"{MODEL_NAME}_v{MODEL_VERSION.replace('.', '_')}_meta.json"
-    with open(meta_path, "w") as f:
-        json.dump(meta, f, indent=2)
-
-    sb.table("model_registry").upsert({
-        "model_name": MODEL_NAME,
-        "model_version": MODEL_VERSION,
-        "description": "XGBoost regressor predicting school-level exam pass rates from aggregate features.",
-        "training_source": "synthetic",
-        "data_mode": DATA_MODE,
-        "feature_columns": FEATURE_COLUMNS,
-        "target_variable": TARGET_COLUMN,
-        "algorithm": "xgboost_regressor",
-        "training_rows": len(X_full_aug),
-        "training_date": date.today().isoformat(),
-        "accuracy_score": r2_clamped,
-        "is_active": True,
-        "artifact_path": str(model_path),
-    }, on_conflict="model_name,model_version,data_mode").execute()
-    sb.table("model_registry").update({"is_active": False}).eq("model_name", MODEL_NAME).eq("data_mode", DATA_MODE).neq("model_version", MODEL_VERSION).execute()
-
-    print(f"\n✅ Training complete. MAE: {mae:.4f} | R²: {r2:.4f}")
+    imputation = fit_imputation(raw)
+    final = PerformanceModel().fit(impute(raw, imputation), y)
+    register_model(
+        sb,
+        name="school_performance",
+        description="Regularized linear model estimating a school's exam pass rate from staffing, resources, and attendance.",
+        algorithm="constrained_linear_regressor",
+        target="avg_pass_rate",
+        features=PERFORMANCE_FEATURES,
+        X=raw,
+        model=final,
+        metrics=metrics,
+        extra={"imputation": imputation},
+    )
 
 
 if __name__ == "__main__":

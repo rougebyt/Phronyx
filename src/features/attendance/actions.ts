@@ -1,23 +1,7 @@
 'use server'
 
-import { requireAuthorizedCapability } from '@/lib/auth/permissions'
-import { DATA_MODE } from '@/config/data-mode'
 import { revalidatePath } from 'next/cache'
-import { z } from 'zod'
-
-const AttendanceRecordSchema = z.object({
-  student_id: z.string().uuid(),
-  status: z.enum(['present', 'absent', 'late', 'excused']),
-  notes: z.string().optional(),
-})
-
-const SubmitAttendanceSchema = z.object({
-  school_id: z.string().uuid(),
-  grade_level: z.number().int().min(1).max(12),
-  event_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  records: z.array(AttendanceRecordSchema).min(1),
-
-})
+import { saveAttendance } from './save'
 
 export type SubmitAttendanceState = {
   error: string | null
@@ -29,66 +13,21 @@ export async function submitAttendanceAction(
   _prev: SubmitAttendanceState,
   formData: FormData
 ): Promise<SubmitAttendanceState> {
-  const raw = {
+  let records: unknown
+  try {
+    records = JSON.parse(String(formData.get('records') ?? '[]'))
+  } catch {
+    return { error: 'Invalid attendance data', success: false, submitted_count: 0 }
+  }
+
+  const result = await saveAttendance({
     school_id: formData.get('school_id'),
-    grade_level: parseInt(formData.get('grade_level') as string),
+    grade_level: parseInt(String(formData.get('grade_level') ?? '')),
     event_date: formData.get('event_date'),
+    records,
+  }, 'manual')
 
-    records: JSON.parse(formData.get('records') as string ?? '[]'),
-  }
-
-  const parsed = SubmitAttendanceSchema.safeParse(raw)
-  if (!parsed.success) {
-    const flattened = parsed.error.flatten()
-    const firstError = Object.values(flattened.fieldErrors)[0]?.[0]
-    return {
-      error: firstError ?? 'Invalid attendance data',
-      success: false,
-      submitted_count: 0,
-    }
-  }
-
-  const auth = await requireAuthorizedCapability('attendance:record')
-  if (auth.error !== null) {
-    return { error: auth.error, success: false, submitted_count: 0 }
-  }
-  const supabase = auth.supabase
-  const user = { id: auth.userId }
-
-  const { school_id, event_date, records } = parsed.data
-
-  // Upsert - if attendance already recorded for this student+date, update it
-  const rows = records.map((r) => ({
-    student_id: r.student_id,
-    school_id,
-    event_date,
-    status: r.status,
-    notes: r.notes ?? null,
-    recorded_by: user.id,
-    source: 'manual',
-    data_mode: DATA_MODE,
-  }))
-
-  const { error } = await supabase
-    .from('attendance_events')
-    .upsert(rows, {
-      onConflict: 'student_id,event_date',
-      ignoreDuplicates: false,
-    })
-
-  if (error) {
-    return {
-      error: `Failed to save attendance: ${error.message}`,
-      success: false,
-      submitted_count: 0,
-    }
-  }
-
+  if (result.error) return { error: result.error, success: false, submitted_count: 0 }
   revalidatePath('/attendance')
-
-  return {
-    error: null,
-    success: true,
-    submitted_count: records.length,
-  }
+  return { error: null, success: true, submitted_count: result.count }
 }

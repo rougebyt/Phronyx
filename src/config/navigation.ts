@@ -44,10 +44,7 @@ export function getVisibleNavItems(
   capabilities?: readonly Capability[] | null
 ): NavItem[] {
   if (!role) return []
-  const effective =
-    capabilities && capabilities.length > 0
-      ? capabilities
-      : DEFAULT_ROLE_CAPABILITIES[role] ?? []
+  const effective = capabilities ?? DEFAULT_ROLE_CAPABILITIES[role] ?? []
 
   return NAV_ITEMS.filter((item) => {
     if (!item.requiredAny || item.requiredAny.length === 0) return true

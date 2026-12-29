@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { getStudents } from '@/features/students/queries'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { AddStudentModal } from '@/features/students/add-student-modal'
 import { BulkImportStudentsModal } from '@/features/students/bulk-import-modal'
 import { enforcePageCapability } from '@/lib/auth/permissions'
@@ -55,7 +55,7 @@ export default async function StudentsPage({ searchParams }: StudentsPageProps) 
       grade_level: sp.grade,
       school_id: sp.school_id,
     }),
-    getSchoolsForAttendance().catch(() => []),
+    getActiveSchoolOptions(),
   ])
 
   const canCreate = hasCapability(capabilities, 'students:write')

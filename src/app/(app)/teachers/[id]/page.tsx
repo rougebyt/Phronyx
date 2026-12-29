@@ -1,7 +1,8 @@
+import { requireUuid } from '@/lib/route-id'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getTeacherById, getTeacherAssignmentHistory } from '@/features/teachers/queries'
-import { getSchoolsForAttendance } from '@/features/attendance/queries'
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { EditTeacherModal } from '@/features/teachers/edit-teacher-modal'
 import { enforcePageCapability } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
@@ -42,15 +43,15 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export default async function TeacherDetailPage({ params }: TeacherDetailPageProps) {
-  const { id } = await params
+  const id = requireUuid((await params).id)
 
   const { capabilities } = await enforcePageCapability('teachers:view')
   const canEdit = hasCapability(capabilities, 'teachers:write')
 
   const [teacher, history, schools] = await Promise.all([
     getTeacherById(id).catch(() => null),
-    getTeacherAssignmentHistory(id).catch(() => []),
-    canEdit ? getSchoolsForAttendance().catch(() => []) : Promise.resolve([]),
+    getTeacherAssignmentHistory(id),
+    canEdit ? getActiveSchoolOptions() : Promise.resolve([]),
   ])
 
   if (!teacher) notFound()
@@ -157,7 +158,7 @@ export default async function TeacherDetailPage({ params }: TeacherDetailPagePro
                     <span className="text-white text-sm font-medium">
                       {(event.schools as { name?: string } | null)?.name ?? 'N/A'}
                     </span>
-                    <Badge label={ASSIGNMENT_LABELS[event.assignment_type] ?? event.assignment_type} variant="slate" />
+                    <Badge label={ASSIGNMENT_LABELS[event.assignment_type ?? ''] ?? event.assignment_type ?? 'Assignment'} variant="slate" />
                   </div>
                 </div>
                 <div className="text-right shrink-0">

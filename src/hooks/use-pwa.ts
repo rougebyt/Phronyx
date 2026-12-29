@@ -2,37 +2,51 @@
 
 import { useEffect, useState, useCallback, useSyncExternalStore } from 'react'
 
-export interface OfflineQueueItem {
-  payload: Record<string, unknown>[]
-  token: string
-  queued_at: string
+export interface OfflineAttendance {
+  school_id: string
+  grade_level: number
+  event_date: string
+  records: Array<{ student_id: string; status: string }>
 }
 
-export interface PWAState {
-  isInstalled: boolean
-  isOnline: boolean
-  queueCount: number
-  isSyncing: boolean
-  registerSW: () => void
-  queueAttendance: (payload: Record<string, unknown>[], token: string) => Promise<void>
-  syncNow: () => Promise<void>
+interface QueueItem {
+  id: number
+  payload: OfflineAttendance
+  queued_at: string
 }
 
 const DB_NAME = 'education-offline-queue'
 const STORE_NAME = 'attendance-queue'
+const DB_VERSION = 2
 
-async function openDB(): Promise<IDBDatabase> {
+function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1)
+    const request = indexedDB.open(DB_NAME, DB_VERSION)
     request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true })
+      const db = request.result
+      // Version 1 stored access tokens; drop that store.
+      if (event.oldVersion < DB_VERSION && db.objectStoreNames.contains(STORE_NAME)) {
+        db.deleteObjectStore(STORE_NAME)
       }
+      db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true })
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
+}
+
+async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openDB()
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, mode)
+      const request = fn(tx.objectStore(STORE_NAME))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onerror = () => reject(tx.error)
+    })
+  } finally {
+    db.close()
+  }
 }
 
 function subscribeOnline(callback: () => void) {
@@ -44,132 +58,80 @@ function subscribeOnline(callback: () => void) {
   }
 }
 
-const getOnlineSnapshot = () => navigator.onLine
-const getOnlineServerSnapshot = () => true
-
-function subscribeInstalled() {
-  return () => {}
-}
-
-const getInstalledSnapshot = () =>
-  window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true
-
-const getInstalledServerSnapshot = () => false
-
-export function usePWA(): PWAState {
-  const isInstalled = useSyncExternalStore(
-    subscribeInstalled,
-    getInstalledSnapshot,
-    getInstalledServerSnapshot
-  )
-  const isOnline = useSyncExternalStore(
-    subscribeOnline,
-    getOnlineSnapshot,
-    getOnlineServerSnapshot
-  )
+export function usePWA() {
+  const isOnline = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true)
   const [queueCount, setQueueCount] = useState(0)
   const [isSyncing, setIsSyncing] = useState(false)
+  const [syncError, setSyncError] = useState<string | null>(null)
 
   const refreshQueueCount = useCallback(async () => {
     try {
-      const db = await openDB()
-      const tx = db.transaction(STORE_NAME, 'readonly')
-      const request = tx.objectStore(STORE_NAME).count()
-      request.onsuccess = () => setQueueCount(request.result)
+      setQueueCount(await withStore('readonly', (store) => store.count()))
     } catch {
       // IndexedDB not available
     }
   }, [])
 
-  useEffect(() => {
-
-    const handleOnline = () => {
-      // Trigger background sync when coming back online
-      if ('serviceWorker' in navigator && 'SyncManager' in window) {
-        navigator.serviceWorker.ready.then((registration) => {
-          const syncRegistration = registration as ServiceWorkerRegistration & {
-            sync: { register: (tag: string) => Promise<void> }
-          }
-          syncRegistration.sync.register('attendance-sync').catch(() => {})
+  const syncNow = useCallback(async () => {
+    if (!navigator.onLine) return
+    setIsSyncing(true)
+    setSyncError(null)
+    try {
+      const items = (await withStore('readonly', (store) => store.getAll())) as QueueItem[]
+      for (const item of items) {
+        const response = await fetch('/api/attendance/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item.payload),
         })
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}))
+          setSyncError(body.error ?? `Sync failed (${response.status})`)
+          break
+        }
+        await withStore('readwrite', (store) => store.delete(item.id))
       }
-    }
-
-    window.addEventListener('online', handleOnline)
-
-    // Get initial queue count
-    refreshQueueCount()
-
-    return () => {
-      window.removeEventListener('online', handleOnline)
+    } catch {
+      setSyncError('Could not reach the server. Queued attendance is kept on this device.')
+    } finally {
+      setIsSyncing(false)
+      await refreshQueueCount()
     }
   }, [refreshQueueCount])
 
-  const registerSW = useCallback(() => {
+  useEffect(() => {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/sw.js', { updateViaCache: 'none' })
-        .then((reg) => {
-          console.log('[App] Service worker registered', reg.scope)
-        })
-        .catch((err) => {
-          console.error('[App] Service worker registration failed', err)
-        })
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
     }
-  }, [])
-
-  const queueAttendance = useCallback(
-    async (payload: Record<string, unknown>[], token: string) => {
-      try {
-        const db = await openDB()
-        const tx = db.transaction(STORE_NAME, 'readwrite')
-        tx.objectStore(STORE_NAME).add({
-          payload,
-          token,
-          queued_at: new Date().toISOString(),
+    const flush = () => {
+      withStore('readonly', (store) => store.count())
+        .then((count) => {
+          setQueueCount(count)
+          if (count > 0 && navigator.onLine) void syncNow()
         })
-        await new Promise<void>((resolve, reject) => {
-          tx.oncomplete = () => resolve()
-          tx.onerror = () => reject(tx.error)
-        })
-        await refreshQueueCount()
-      } catch (err) {
-        console.error('[App] Failed to queue attendance', err)
-        throw err
-      }
-    },
-    [refreshQueueCount]
-  )
-
-  const syncNow = useCallback(async () => {
-    if (!isOnline) return
-    setIsSyncing(true)
-
-    try {
-      if ('serviceWorker' in navigator && 'SyncManager' in window) {
-        const reg = await navigator.serviceWorker.ready
-        const syncRegistration = reg as ServiceWorkerRegistration & {
-          sync: { register: (tag: string) => Promise<void> }
-        }
-        await syncRegistration.sync.register('attendance-sync')
-      }
-      // Wait a moment then refresh count
-      setTimeout(refreshQueueCount, 2000)
-    } catch (err) {
-      console.error('[App] Sync failed', err)
-    } finally {
-      setIsSyncing(false)
+        .catch(() => {})
     }
-  }, [isOnline, refreshQueueCount])
+    flush()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
+  }, [syncNow])
 
-  return {
-    isInstalled,
-    isOnline,
-    queueCount,
-    isSyncing,
-    registerSW,
-    queueAttendance,
-    syncNow,
-  }
+  const queueAttendance = useCallback(async (payload: OfflineAttendance) => {
+    await withStore('readwrite', (store) => store.add({ payload, queued_at: new Date().toISOString() }))
+    await refreshQueueCount()
+    if ('serviceWorker' in navigator && 'SyncManager' in window) {
+      navigator.serviceWorker.ready
+        .then((reg) => (reg as ServiceWorkerRegistration & { sync: { register: (tag: string) => Promise<void> } })
+          .sync.register('attendance-sync'))
+        .catch(() => {})
+    }
+  }, [refreshQueueCount])
+
+  const discardQueue = useCallback(async () => {
+    await withStore('readwrite', (store) => store.clear())
+    setSyncError(null)
+    await refreshQueueCount()
+  }, [refreshQueueCount])
+
+  return { isOnline, queueCount, isSyncing, syncError, queueAttendance, syncNow, discardQueue }
 }

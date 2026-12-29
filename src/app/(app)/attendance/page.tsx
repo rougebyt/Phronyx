@@ -1,7 +1,7 @@
+import { getActiveSchoolOptions } from '@/features/schools/queries'
 import { enforcePageCapability } from '@/lib/auth/permissions'
 import { hasCapability } from '@/lib/auth/capabilities'
 import {
-  getSchoolsForAttendance,
   getStudentsForAttendance,
   getExistingAttendance,
   getAttendanceHistory,
@@ -28,27 +28,27 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
   const canRecord = hasCapability(capabilities, 'attendance:record')
   const sp = await searchParams
 
-  const schools = await getSchoolsForAttendance()
+  const schools = await getActiveSchoolOptions()
   const selectedSchoolId = sp.school_id ?? ''
   const selectedGrade = sp.grade ? parseInt(sp.grade) : null
   const selectedDate = sp.date ?? todayDate()
 
   const gradeLevels = selectedSchoolId
-    ? await getGradeLevelsForSchool(selectedSchoolId).catch(() => [])
+    ? await getGradeLevelsForSchool(selectedSchoolId)
     : []
 
   const students =
     selectedSchoolId && selectedGrade
-      ? await getStudentsForAttendance(selectedSchoolId, selectedGrade).catch(() => [])
+      ? await getStudentsForAttendance(selectedSchoolId, selectedGrade)
       : []
 
   const existing =
     selectedSchoolId && selectedGrade
-      ? await getExistingAttendance(selectedSchoolId, selectedGrade, selectedDate).catch(() => ({}))
+      ? await getExistingAttendance(selectedSchoolId, selectedGrade, selectedDate)
       : {}
 
   const history = selectedSchoolId
-    ? await getAttendanceHistory(selectedSchoolId, 14).catch(() => [])
+    ? await getAttendanceHistory(selectedSchoolId, 14)
     : []
 
   const selectedSchool = schools.find((s) => s.id === selectedSchoolId)
