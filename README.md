@@ -29,12 +29,12 @@ flowchart LR
 
   UI --> SA
   SA --> Auth
-  SA --> PG
-  SA --> Store
-  PG --> Gen
-  PG --> Train
+  SA <--> PG
+  SA <--> Store
+  Gen --> PG
+  PG <--> Train
   Train --> Infer
-  Infer --> PG
+  PG <--> Infer
 ```
 
 ## Screenshots
